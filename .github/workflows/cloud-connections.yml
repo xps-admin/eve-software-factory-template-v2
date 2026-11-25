@@ -1,0 +1,50 @@
+name: Cloud connection validation
+
+on:
+  pull_request:
+    paths:
+      - 'agent/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.json'
+      - '.github/workflows/cloud-connections.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-connections-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Linux validation and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EVE_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '12.21.0'
+          run_install: false
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Validate repository
+        run: pnpm validate
+      - name: Build without sandbox provisioning
+        env:
+          FACTORY_REPO: 'acme/widgets'
+          GITHUB_CONNECTOR: 'github/foreman-agent'
+          LINEAR_CONNECTOR: 'linear/foreman-agent'
+        run: pnpm exec eve build --skip-sandbox-prewarm
