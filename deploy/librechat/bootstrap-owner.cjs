@@ -47,12 +47,23 @@ const SAFE_ERROR = /^[A-Z0-9_]+$/;
   }
   console.log("EVE owner created using LibreChat registration service.");
 })()
-  .then(() => mongoose.disconnect())
+  .then(async () => {
+    // The registration service initializes model indexes in the background.
+    // Finish those writes before closing MongoDB; its imported timers outlive it.
+    await Promise.all(
+      Object.values(mongoose.models).map((model) => model.init())
+    );
+    await mongoose.disconnect();
+    process.exit(0);
+  })
   .catch(async (error) => {
     console.error(
       "EVE owner bootstrap failed:",
       SAFE_ERROR.test(error.message) ? error.message : "BOOTSTRAP_ERROR"
     );
-    await mongoose.disconnect();
-    process.exitCode = 1;
+    try {
+      await mongoose.disconnect();
+    } finally {
+      process.exit(1);
+    }
   });

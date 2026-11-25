@@ -345,3 +345,83 @@ test("billable Gateway server tools are denied while ordinary MCP function tools
     { message: "SERVER_TOOLS_NOT_ALLOWED" }
   );
 });
+
+function simulateOwnerBootstrap({ role = "ADMIN", failIndex = false } = {}) {
+  const calls = [];
+  let complete;
+  const completed = new Promise((resolve) => {
+    complete = resolve;
+  });
+  const User = {
+    countDocuments: () => {
+      throw new Error("EXISTING_OWNER_MUST_NOT_BE_RECREATED");
+    },
+    findOne: async () => ({ role }),
+    init: async () => {
+      calls.push("index-start");
+      await Promise.resolve();
+      if (failIndex) {
+        throw new Error("INDEX_INIT_FAILED");
+      }
+      calls.push("index-complete");
+    },
+  };
+  const mongoose = {
+    disconnect: async () => calls.push("disconnect"),
+    models: { User },
+  };
+  const modules = {
+    "@librechat/data-schemas": { createModels: () => ({ User }) },
+    "/app/api/server/services/AuthService": {
+      registerUser: () => {
+        throw new Error("EXISTING_OWNER_MUST_NOT_BE_RECREATED");
+      },
+    },
+    "/app/config/connect": async () => calls.push("connect"),
+    "module-alias": () => undefined,
+    mongoose,
+    "node:path": require("node:path"),
+  };
+  require("node:vm").runInNewContext(
+    require("node:fs").readFileSync(
+      require("node:path").join(__dirname, "bootstrap-owner.cjs"),
+      "utf8"
+    ),
+    {
+      console: { error: () => undefined, log: () => undefined },
+      process: {
+        env: { EVE_OWNER_EMAIL: "jeremy@strategicmindsai.com" },
+        exit: (code) => {
+          complete({ calls, code });
+        },
+      },
+      require: (name) => {
+        if (!Object.hasOwn(modules, name)) {
+          throw new Error("UNEXPECTED_BOOTSTRAP_IMPORT");
+        }
+        return modules[name];
+      },
+    }
+  );
+  return completed;
+}
+
+test("owner bootstrap preserves the existing admin and waits for indexes before a clean exit", async () => {
+  const result = await simulateOwnerBootstrap();
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.calls, [
+    "connect",
+    "index-start",
+    "index-complete",
+    "disconnect",
+  ]);
+});
+
+test("owner bootstrap stops on role drift or unfinished index creation", async () => {
+  const wrongRole = await simulateOwnerBootstrap({ role: "USER" });
+  assert.equal(wrongRole.code, 1);
+  assert.deepEqual(wrongRole.calls, ["connect", "disconnect"]);
+  const failedIndex = await simulateOwnerBootstrap({ failIndex: true });
+  assert.equal(failedIndex.code, 1);
+  assert.deepEqual(failedIndex.calls, ["connect", "index-start", "disconnect"]);
+});
