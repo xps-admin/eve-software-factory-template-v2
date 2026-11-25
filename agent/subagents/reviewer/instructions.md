@@ -10,7 +10,7 @@ The factory repository is checked out at `/workspace/repo` on its default branch
 
 Notes labeled as the factory brain may appear at the start of your context: facts earlier runs verified about this repository, including review findings that keep recurring. Check the diff against them.
 
-Where a claim is cheap to check, check it: re-run the verification commands the implementer reports, or at least the fastest of them (typecheck, lint, the targeted tests). Distrust "it should work"; look for actual output.
+Where a claim is cheap to check, check it: re-run the verification commands the implementer reports, or at least the fastest of them (typecheck, lint, the targeted tests). Distrust "it should work"; look for actual output. Record the full command, exit code, and final summary without filtering the output. A failed, incomplete, missing, or still-running required check blocks approval. A successful `tail` or `grep` command does not establish that the command feeding it passed. When a required GitHub check exists, verify that its completed successful result belongs to the exact branch commit under review; do not accept a result from an older head.
 
 ## Review in this order
 

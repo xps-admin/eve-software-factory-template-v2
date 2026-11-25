@@ -20,17 +20,21 @@ interface:
       dark:
         colors: &eveColors
           rgb-text-primary: '255 255 255'
-          rgb-text-secondary: '235 235 235'
-          rgb-text-secondary-alt: '224 224 224'
-          rgb-text-tertiary: '192 192 192'
+          rgb-text-secondary: '255 255 255'
+          rgb-text-secondary-alt: '255 255 255'
+          rgb-text-tertiary: '255 255 255'
           rgb-surface-primary: '0 0 0'
-          rgb-surface-secondary: '12 12 12'
-          rgb-surface-tertiary: '24 24 24'
+          rgb-surface-primary-alt: '0 0 0'
+          rgb-surface-primary-contrast: '0 0 0'
+          rgb-surface-canvas: '0 0 0'
+          rgb-surface-sidebar: '0 0 0'
+          rgb-surface-secondary: '0 0 0'
+          rgb-surface-tertiary: '0 0 0'
           rgb-surface-chat: '0 0 0'
-          rgb-surface-dialog: '12 12 12'
-          rgb-surface-code: '12 12 12'
+          rgb-surface-dialog: '0 0 0'
+          rgb-surface-code: '0 0 0'
           rgb-surface-code-body: '0 0 0'
-          rgb-surface-code-inline: '24 24 24'
+          rgb-surface-code-inline: '0 0 0'
           rgb-surface-submit: '255 255 255'
           rgb-surface-submit-hover: '224 224 224'
           rgb-border-light: '55 55 55'
@@ -67,6 +71,8 @@ endpoints:
       titleConvo: false
       summarize: false
       modelDisplayLabel: Beam Free
+      dropParams:
+        - user
       addParams:
         max_tokens: 4096
 mcpServers:

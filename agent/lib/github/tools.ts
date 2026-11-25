@@ -105,7 +105,11 @@ type Shell = (
 
 /** eve's `bash`, reduced to its final result when it reports progress. */
 const eveShell: Shell = async (input, ctx) => {
-  const result = await bash.execute(input, ctx);
+  // Preserve an upstream failure when an agent filters a command's output.
+  const result = await bash.execute(
+    { ...input, command: `set -o pipefail\n${input.command}` },
+    ctx
+  );
   if (!(Symbol.asyncIterator in result)) {
     return result;
   }

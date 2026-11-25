@@ -760,8 +760,39 @@ describe("without the seam, the shell is eve's own bash", () => {
       const h = harness();
       const input = { command: "ls -la", timeout: 30 };
       expect(await h.unseamed(role).execute(input, h.ctx)).toBe(answer);
-      expect(execute.mock.calls).toEqual([[input, h.ctx]]);
+      expect(execute.mock.calls).toEqual([
+        [{ ...input, command: `set -o pipefail\n${input.command}` }, h.ctx],
+      ]);
       expect(h.events).toEqual([]);
+    });
+
+    test.each([
+      ["printf 'validation failed\\n'; (exit 17) | tail -n 1", 17],
+      ["printf 'validation passed\\n' | tail -n 1", 0],
+    ])("preserves the real pipeline result: %s", async (command, exitCode) => {
+      vi.spyOn(bash, "execute").mockImplementation((async (
+        input: BashToolInput
+      ) => {
+        const result = spawnSync(
+          "bash",
+          ["--noprofile", "--norc", "-c", input.command],
+          {
+            encoding: "utf8",
+          }
+        );
+        expect(result.error).toBeUndefined();
+        expect(result.status).not.toBeNull();
+        return completed({
+          exitCode: result.status ?? -1,
+          stderr: result.stderr,
+          stdout: result.stdout,
+        });
+      }) as never);
+      const h = harness();
+      expect(await h.unseamed(role).execute({ command }, h.ctx)).toMatchObject({
+        exitCode,
+        status: "completed",
+      });
     });
 
     test("progress updates are reduced to the last one, which is the result", async () => {
@@ -797,7 +828,12 @@ describe("without the seam, the shell is eve's own bash", () => {
         completed({ stderr: "[redacted]", stdout: "fetched with [redacted]" })
       );
       expect(execute.mock.calls).toEqual([
-        [{ command: `${leaseExports(PLACEHOLDER, role)}\n${command}` }, h.ctx],
+        [
+          {
+            command: `set -o pipefail\n${leaseExports(PLACEHOLDER, role)}\n${command}`,
+          },
+          h.ctx,
+        ],
       ]);
       // The lease was open for exactly as long as eve's bash took to finish.
       expect(h.events).toEqual([
