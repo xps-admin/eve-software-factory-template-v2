@@ -6,6 +6,8 @@ const roster = require("./agents.json");
 const { verifyAgent, verifyTeam } = require("./registry-policy.cjs");
 const ORIGIN = `http://127.0.0.1:${process.env.PORT || 3080}`;
 const SAFE_ERROR = /^[A-Z0-9_]+$/;
+const JSON_CONTENT_TYPE = /^application\/json\b/i;
+let stage = "startup";
 
 async function request(route, method, body, token) {
   const response = await fetch(`${ORIGIN}${route}`, {
@@ -21,7 +23,14 @@ async function request(route, method, body, token) {
   if (!response.ok) {
     throw new Error(`REGISTRY_HTTP_${response.status}`);
   }
-  return response.json();
+  if (!JSON_CONTENT_TYPE.test(response.headers.get("content-type") || "")) {
+    throw new Error("REGISTRY_NON_JSON_RESPONSE");
+  }
+  try {
+    return await response.json();
+  } catch (error) {
+    throw new Error("REGISTRY_INVALID_JSON_RESPONSE", { cause: error });
+  }
 }
 
 (async () => {
@@ -45,18 +54,24 @@ async function request(route, method, body, token) {
   if (!ready) {
     throw new Error("CHAT_STARTUP_TIMEOUT");
   }
+  stage = "owner_login";
   const login = await request("/api/auth/login", "POST", {
     email: process.env.EVE_OWNER_EMAIL,
     password: process.env.EVE_OWNER_PASSWORD,
   });
-  if (!login.token) {
+  if (!login || typeof login.token !== "string" || !login.token) {
     throw new Error("OWNER_LOGIN_FAILED");
   }
   const { token } = login;
+  stage = "list_agents";
   const existing =
     (await request("/api/agents?limit=100", "GET", undefined, token)).data ||
     [];
-  if (!Constants.mcp_delimiter) {
+  if (!Array.isArray(existing)) {
+    throw new Error("AGENT_LIST_SHAPE_INVALID");
+  }
+  stage = "tool_delimiter";
+  if (!Constants?.mcp_delimiter) {
     throw new Error("MCP_TOOL_DELIMITER_UNAVAILABLE");
   }
   const records = [];
@@ -69,6 +84,7 @@ async function request(route, method, body, token) {
     }
     let [agent] = found;
     if (!agent) {
+      stage = "create_agent";
       // biome-ignore lint/performance/noAwaitInLoops: Register and verify each agent before linking IDs into Foreman's roster.
       agent = await request(
         "/api/agents",
@@ -88,15 +104,17 @@ async function request(route, method, body, token) {
         token
       );
     }
-    if (!agent.id) {
+    if (!agent?.id) {
       throw new Error("AGENT_ID_MISSING");
     }
+    stage = "read_agent";
     const full = await request(
       `/api/agents/${encodeURIComponent(agent.id)}/expanded`,
       "GET",
       undefined,
       token
     );
+    stage = "verify_agent";
     verifyAgent(full, definition, Constants.mcp_delimiter);
     records.push({
       id: agent.id,
@@ -109,6 +127,7 @@ async function request(route, method, body, token) {
   const specialistIds = records
     .filter((agent) => agent.key !== "foreman")
     .map((agent) => agent.id);
+  stage = "link_team";
   await request(
     `/api/agents/${encodeURIComponent(foreman.id)}`,
     "PATCH",
@@ -122,13 +141,16 @@ async function request(route, method, body, token) {
     },
     token
   );
+  stage = "read_team";
   const verifiedForeman = await request(
     `/api/agents/${encodeURIComponent(foreman.id)}/expanded`,
     "GET",
     undefined,
     token
   );
+  stage = "verify_team";
   verifyTeam(verifiedForeman.subagents, specialistIds);
+  stage = "write_receipt";
   await fs.writeFile(
     path.join(__dirname, "registration-receipt.json"),
     JSON.stringify(
@@ -148,7 +170,19 @@ async function request(route, method, body, token) {
 })().catch((error) => {
   console.error(
     "EVE registry bootstrap failed:",
-    SAFE_ERROR.test(error.message) ? error.message : "REGISTRY_ERROR"
+    SAFE_ERROR.test(error.message) ? error.message : "REGISTRY_ERROR",
+    {
+      errorClass: [
+        "Error",
+        "TypeError",
+        "SyntaxError",
+        "AbortError",
+        "TimeoutError",
+      ].includes(error.name)
+        ? error.name
+        : "Error",
+      stage,
+    }
   );
   process.exitCode = 1;
 });
