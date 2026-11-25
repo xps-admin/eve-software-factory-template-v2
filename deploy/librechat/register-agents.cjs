@@ -1,155 +1,335 @@
 "use strict";
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { Constants } = require("librechat-data-provider");
+const mongoose = require("mongoose");
+const {
+  createModels,
+  runAsSystem,
+  SYSTEM_TENANT_ID,
+} = require("@librechat/data-schemas");
+const { User, Agent, AclEntry } = createModels(mongoose);
+require("module-alias")({ base: "/app/api" });
+const {
+  Constants,
+  PermissionTypes,
+  Permissions,
+  PermissionBits,
+  ResourceType,
+  PrincipalType,
+  AccessRoleIds,
+  resolveMCPAppsPolicy,
+} = require("librechat-data-provider");
+const {
+  generateCheckAccess,
+  createMCPPolicyResolver,
+  updateInterfacePermissions,
+} = require("@librechat/api");
+const db = require("/app/api/models");
+const connect = require("/app/config/connect");
+const { getAppConfig } = require("/app/api/server/services/Config");
+const { createMCPServersRegistry } = require("/app/api/config");
+const {
+  configMiddleware,
+  canAccessAgentResource,
+} = require("/app/api/server/middleware");
+const controllers = require("/app/api/server/controllers/agents/v1");
+const {
+  checkPermission,
+} = require("/app/api/server/services/PermissionService");
 const roster = require("./agents.json");
-const { verifyAgent, verifyTeam } = require("./registry-policy.cjs");
-const ORIGIN = `http://127.0.0.1:${process.env.PORT || 3080}`;
+const {
+  verifyAgent,
+  verifyTeam,
+  verifyPrivateAcl,
+} = require("./registry-policy.cjs");
 const SAFE_ERROR = /^[A-Z0-9_]+$/;
-const JSON_CONTENT_TYPE = /^application\/json\b/i;
 let stage = "startup";
-
-async function request(route, method, body, token) {
-  const response = await fetch(`${ORIGIN}${route}`, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    method: method || "GET",
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    redirect: "error",
-    signal: AbortSignal.timeout(30_000),
+const watchdog = setTimeout(() => {
+  console.error("EVE registry bootstrap failed: REGISTRY_STARTUP_TIMEOUT", {
+    stage,
   });
-  if (!response.ok) {
-    throw new Error(`REGISTRY_HTTP_${response.status}`);
+  process.exit(1);
+}, 120_000);
+watchdog.unref();
+
+const checkCreate = generateCheckAccess({
+  getRoleByName: db.getRoleByName,
+  permissions: [Permissions.USE, Permissions.CREATE],
+  permissionType: PermissionTypes.AGENTS,
+});
+const checkEdit = canAccessAgentResource({
+  requiredPermission: PermissionBits.EDIT,
+  resourceIdParam: "id",
+});
+
+// Fixed startup code invokes the pinned native controller chain, never an HTTP
+// route. The request identity comes only from the verified persisted owner.
+function responseCapture() {
+  return {
+    body: undefined,
+    json(body) {
+      this.sent = true;
+      this.body = body;
+      return this;
+    },
+    sent: false,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    statusCode: 200,
+  };
+}
+async function middleware(handler, request) {
+  const response = responseCapture();
+  let continued = false;
+  let failure;
+  await handler(request, response, (error) => {
+    failure = error;
+    continued = !error;
+  });
+  if (failure || !continued || response.sent) {
+    throw new Error("NATIVE_AGENT_ACCESS_DENIED");
   }
-  if (!JSON_CONTENT_TYPE.test(response.headers.get("content-type") || "")) {
-    throw new Error("REGISTRY_NON_JSON_RESPONSE");
+}
+async function invokeController(handler, request, expectedStatus) {
+  const response = responseCapture();
+  await handler(request, response);
+  if (
+    // biome-ignore lint/suspicious/noUnnecessaryConditions: The native Express controller mutates this capture through res.json().
+    !response.sent ||
+    response.statusCode !== expectedStatus ||
+    !response.body?.id
+  ) {
+    throw new Error("NATIVE_AGENT_WRITE_FAILED");
   }
-  try {
-    return await response.json();
-  } catch (error) {
-    throw new Error("REGISTRY_INVALID_JSON_RESPONSE", { cause: error });
+  return response.body;
+}
+function requestFor(owner, body, id) {
+  return {
+    body,
+    headers: {},
+    originalUrl: "/eve/startup/agents",
+    params: id ? { id } : {},
+    path: "/eve/startup/agents",
+    query: {},
+    user: {
+      email: owner.email,
+      id: String(owner._id),
+      idOnTheSource: owner.idOnTheSource,
+      name: owner.name,
+      role: owner.role,
+      ...(owner.tenantId ? { tenantId: owner.tenantId } : {}),
+    },
+  };
+}
+function verifyDefinition(agent, definition, owner) {
+  verifyAgent(agent, definition, Constants.mcp_delimiter);
+  if (
+    String(agent.author) !== String(owner._id) ||
+    agent.name !== definition.name ||
+    agent.description !== definition.description ||
+    agent.instructions !== definition.instructions ||
+    agent.recursion_limit !== 12 ||
+    agent.model_parameters?.max_tokens !== 4096 ||
+    agent.model_parameters?.temperature !== 0.2 ||
+    agent.mcpServerNames?.length !== 1 ||
+    agent.mcpServerNames[0] !== "eve_factory" ||
+    (agent.edges?.length ?? 0) !== 0 ||
+    (definition.key !== "foreman" && agent.subagents?.enabled === true)
+  ) {
+    throw new Error("AGENT_DEFINITION_MISMATCH");
   }
+}
+async function verifyOwnership(agent, owner, ownerRoles) {
+  const entries = await AclEntry.find({ resourceId: agent._id }).lean();
+  verifyPrivateAcl(entries, {
+    ownerId: String(owner._id),
+    principalType: PrincipalType.USER,
+    roles: ownerRoles,
+  });
+  const allowed = await checkPermission({
+    requiredPermission: ownerRoles[0].permBits,
+    resourceId: agent._id,
+    resourceType: ResourceType.AGENT,
+    role: owner.role,
+    userId: String(owner._id),
+  });
+  if (!allowed) {
+    throw new Error("AGENT_OWNER_ACCESS_FAILED");
+  }
+}
+async function readVerified(id, definition, owner, ownerRoles) {
+  const agent = await Agent.findOne({ id }).lean();
+  if (!agent) {
+    throw new Error("AGENT_READBACK_MISSING");
+  }
+  verifyDefinition(agent, definition, owner);
+  await verifyOwnership(agent, owner, ownerRoles);
+  return agent;
 }
 
 (async () => {
-  if (!process.env.EVE_OWNER_PASSWORD) {
-    console.log(
-      "EVE registry bootstrap credential removed; existing agents preserved."
-    );
-    return;
-  }
-  let ready = false;
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    try {
-      // biome-ignore lint/performance/noAwaitInLoops: The bounded startup probe depends on the previous failed attempt.
-      await request("/api/config");
-      ready = true;
-      break;
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-    }
-  }
-  if (!ready) {
-    throw new Error("CHAT_STARTUP_TIMEOUT");
-  }
-  stage = "owner_login";
-  const login = await request("/api/auth/login", "POST", {
-    email: process.env.EVE_OWNER_EMAIL,
-    password: process.env.EVE_OWNER_PASSWORD,
+  stage = "clear_receipt";
+  await fs.rm(path.join(__dirname, "registration-receipt.json"), {
+    force: true,
   });
-  if (!login || typeof login.token !== "string" || !login.token) {
-    throw new Error("OWNER_LOGIN_FAILED");
+  stage = "connect_database";
+  await connect();
+  stage = "verify_owner";
+  if (process.env.EVE_OWNER_EMAIL !== "jeremy@strategicmindsai.com") {
+    throw new Error("OWNER_EMAIL_NOT_CONFIGURED");
   }
-  const { token } = login;
-  stage = "list_agents";
-  const existing =
-    (await request("/api/agents?limit=100", "GET", undefined, token)).data ||
-    [];
-  if (!Array.isArray(existing)) {
-    throw new Error("AGENT_LIST_SHAPE_INVALID");
+  const owner = await User.findOne({
+    email: process.env.EVE_OWNER_EMAIL,
+  }).lean();
+  if (
+    owner?.role !== "ADMIN" ||
+    owner.emailVerified !== true ||
+    (owner.tenantId && owner.tenantId !== SYSTEM_TENANT_ID) ||
+    !(await db.isAgentTriggerPrincipalActive(String(owner._id))) ||
+    (await User.countDocuments({ role: "ADMIN" })) !== 1
+  ) {
+    throw new Error("VERIFIED_SOLE_OWNER_REQUIRED");
   }
-  stage = "tool_delimiter";
-  if (!Constants?.mcp_delimiter) {
-    throw new Error("MCP_TOOL_DELIMITER_UNAVAILABLE");
+  if (
+    !Constants?.mcp_delimiter ||
+    roster.length !== 9 ||
+    new Set(roster.map((agent) => agent.name)).size !== 9 ||
+    new Set(roster.map((agent) => agent.key)).size !== 9
+  ) {
+    throw new Error("AGENT_ROSTER_INVALID");
+  }
+  stage = "initialize_native_defaults";
+  // The same native defaults/config synchronization used on first server boot.
+  await db.initializeRoles();
+  await runAsSystem(() => db.seedDefaultRoles());
+  const appConfig = await getAppConfig({ baseOnly: true });
+  await runAsSystem(() =>
+    updateInterfacePermissions({
+      appConfig,
+      getRoleByName: db.getRoleByName,
+      recordAuditEntry: db.recordAuditEntry,
+      updateAccessPermissions: db.updateAccessPermissions,
+    })
+  );
+  // Initialize the native authorization registry only. No MCP connections,
+  // scheduler, model calls or user tools run during provisioning.
+  createMCPServersRegistry(
+    mongoose,
+    appConfig?.mcpSettings?.allowedDomains,
+    appConfig?.mcpSettings?.allowedAddresses,
+    createMCPPolicyResolver(getAppConfig),
+    resolveMCPAppsPolicy(
+      appConfig?.mcpSettings?.apps,
+      undefined,
+      appConfig?.mcpAppSandbox?.maxPersistedAppBytes,
+      appConfig?.mcpAppSandbox?.maxAdmissionRequestsPerMinute,
+      appConfig?.mcpAppSandbox?.url,
+      appConfig?.mcpAppSandbox?.maxActiveViews,
+      appConfig?.mcpAppSandbox?.maxActionPreviewChars,
+      appConfig?.mcpAppSandbox?.operationLimits
+    )
+  );
+  const ownerRoles = await Promise.all([
+    db.findRoleByIdentifier(AccessRoleIds.AGENT_OWNER),
+    db.findRoleByIdentifier(AccessRoleIds.REMOTE_AGENT_OWNER),
+  ]);
+  if (
+    ownerRoles.some((role) => role?.permBits !== 15) ||
+    ownerRoles[0].resourceType !== ResourceType.AGENT ||
+    ownerRoles[1].resourceType !== ResourceType.REMOTE_AGENT
+  ) {
+    throw new Error("NATIVE_OWNER_ROLES_INVALID");
   }
   const records = [];
   for (const definition of roster) {
-    const found = existing.filter(
-      (candidate) => candidate.name === definition.name
-    );
+    stage = "find_agent";
+    // biome-ignore lint/performance/noAwaitInLoops: Each native write and ACL read-back must finish before continuing the fixed roster.
+    const found = await Agent.find({ name: definition.name }).limit(2).lean();
     if (found.length > 1) {
       throw new Error("DUPLICATE_AGENT_NAME");
     }
     let [agent] = found;
     if (!agent) {
       stage = "create_agent";
-      // biome-ignore lint/performance/noAwaitInLoops: Register and verify each agent before linking IDs into Foreman's roster.
-      agent = await request(
-        "/api/agents",
-        "POST",
-        {
-          description: definition.description,
-          instructions: definition.instructions,
-          model: "reflection/beam-free",
-          model_parameters: { max_tokens: 4096, temperature: 0.2 },
-          name: definition.name,
-          provider: "Vercel Free",
-          recursion_limit: 12,
-          tools: definition.tools.map(
-            (name) => `${name}${Constants.mcp_delimiter}eve_factory`
-          ),
-        },
-        token
-      );
+      const request = requestFor(owner, {
+        description: definition.description,
+        instructions: definition.instructions,
+        model: "reflection/beam-free",
+        model_parameters: { max_tokens: 4096, temperature: 0.2 },
+        name: definition.name,
+        provider: "Vercel Free",
+        recursion_limit: 12,
+        tools: definition.tools.map(
+          (name) => `${name}${Constants.mcp_delimiter}eve_factory`
+        ),
+      });
+      await middleware(checkCreate, request);
+      await middleware(configMiddleware, request);
+      agent = await invokeController(controllers.createAgent, request, 201);
     }
-    if (!agent?.id) {
-      throw new Error("AGENT_ID_MISSING");
-    }
-    stage = "read_agent";
-    const full = await request(
-      `/api/agents/${encodeURIComponent(agent.id)}/expanded`,
-      "GET",
-      undefined,
-      token
-    );
     stage = "verify_agent";
-    verifyAgent(full, definition, Constants.mcp_delimiter);
+    const verified = await readVerified(
+      agent.id,
+      definition,
+      owner,
+      ownerRoles
+    );
     records.push({
-      id: agent.id,
+      id: verified.id,
       key: definition.key,
-      name: definition.name,
-      tools: full.tools,
+      name: verified.name,
+      tools: verified.tools,
     });
   }
   const foreman = records.find((agent) => agent.key === "foreman");
   const specialistIds = records
     .filter((agent) => agent.key !== "foreman")
     .map((agent) => agent.id);
+  if (!foreman || specialistIds.length !== 8) {
+    throw new Error("AGENT_ROSTER_INVALID");
+  }
   stage = "link_team";
-  await request(
-    `/api/agents/${encodeURIComponent(foreman.id)}`,
-    "PATCH",
-    {
-      subagents: {
-        agent_ids: specialistIds,
-        allowSelf: false,
-        enabled: true,
-        shareFiles: false,
+  const before = await Agent.findOne({ id: foreman.id }).lean();
+  if (!(before.subagents?.enabled || before.subagents?.agent_ids?.length)) {
+    const request = requestFor(
+      owner,
+      {
+        subagents: {
+          agent_ids: specialistIds,
+          allowSelf: false,
+          enabled: true,
+          shareFiles: false,
+        },
       },
-    },
-    token
-  );
-  stage = "read_team";
-  const verifiedForeman = await request(
-    `/api/agents/${encodeURIComponent(foreman.id)}/expanded`,
-    "GET",
-    undefined,
-    token
-  );
+      foreman.id
+    );
+    await middleware(checkCreate, request);
+    await middleware(configMiddleware, request);
+    await middleware(checkEdit, request);
+    await invokeController(controllers.updateAgent, request, 200);
+  }
   stage = "verify_team";
+  const verifiedForeman = await readVerified(
+    foreman.id,
+    roster.find((agent) => agent.key === "foreman"),
+    owner,
+    ownerRoles
+  );
   verifyTeam(verifiedForeman.subagents, specialistIds);
+  stage = "verify_unique_registry";
+  if (
+    (await Agent.countDocuments({
+      name: { $in: roster.map((agent) => agent.name) },
+    })) !== 9
+  ) {
+    throw new Error("DUPLICATE_AGENT_NAME");
+  }
+  stage = "finish_indexes";
+  await Promise.all(
+    Object.values(mongoose.models).map((model) => model.init())
+  );
   stage = "write_receipt";
   await fs.writeFile(
     path.join(__dirname, "registration-receipt.json"),
@@ -157,7 +337,10 @@ async function request(route, method, body, token) {
       {
         agents: records,
         controller: process.env.EVE_BASE_URL,
+        ownerId: String(owner._id),
+        privateOwnerGrants: 18,
         registeredAt: new Date().toISOString(),
+        sourceCommit: process.env.EVE_SOURCE_COMMIT,
       },
       null,
       2
@@ -165,24 +348,35 @@ async function request(route, method, body, token) {
     { mode: 0o600 }
   );
   console.log(
-    `EVE registry verified: ${records.length} named agents; Foreman delegates to ${records.length - 1} specialists.`
+    `EVE registry verified: ${records.length} named agents; 18 private owner grants; Foreman delegates to 8 specialists.`
   );
-})().catch((error) => {
-  console.error(
-    "EVE registry bootstrap failed:",
-    SAFE_ERROR.test(error.message) ? error.message : "REGISTRY_ERROR",
-    {
-      errorClass: [
-        "Error",
-        "TypeError",
-        "SyntaxError",
-        "AbortError",
-        "TimeoutError",
-      ].includes(error.name)
-        ? error.name
-        : "Error",
-      stage,
+})()
+  .then(async () => {
+    await mongoose.disconnect();
+    clearTimeout(watchdog);
+    process.exit(0);
+  })
+  .catch(async (error) => {
+    console.error(
+      "EVE registry bootstrap failed:",
+      SAFE_ERROR.test(error.message) ? error.message : "REGISTRY_ERROR",
+      {
+        errorClass: [
+          "Error",
+          "TypeError",
+          "SyntaxError",
+          "AbortError",
+          "TimeoutError",
+        ].includes(error.name)
+          ? error.name
+          : "Error",
+        stage,
+      }
+    );
+    try {
+      await mongoose.disconnect();
+    } finally {
+      clearTimeout(watchdog);
+      process.exit(1);
     }
-  );
-  process.exitCode = 1;
-});
+  });

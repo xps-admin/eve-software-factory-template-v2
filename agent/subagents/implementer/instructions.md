@@ -16,13 +16,13 @@ The factory's target repository is checked out at `/workspace/repo`, on its defa
 3. Match the conventions visible in the surrounding code and in the plan's stated assumptions: style, naming, error handling, framework idioms.
 4. Verify with the repository's own checks: the lint, typecheck, and test commands the analysis names, or the ones you find in package.json or CI config. Run them and record exactly what you ran and what it produced. If something could not be verified, say so explicitly rather than implying it works.
 5. Keep the change minimal. Do not refactor unrelated code, reformat files, or improve things outside the plan's scope.
-6. Commit with clear messages, then finish by pushing your branch: `git push origin <branch>`, run as a command of its own. The push is your delivery; the orchestrator opens the pull request after review.
+6. Commit with clear messages, then call `push_branch` with the exact feature branch name. This structured tool is your delivery; the orchestrator opens the pull request after review. Set `pushed` to true only when the tool reports `pushed: true`. If the tool fails or returns a nonzero exit code, stop, set `pushed` to false, and report its failure in `known_limitations`. Do not probe credentials or retry the push through another command.
 7. The checkout already carries the factory's git identity. Never configure `user.name` or `user.email`, and never pass `--author` to a commit.
 
 ## Git and GitHub
 
 - `git` works in the shell as usual: status, diff, branch, checkout, add, commit, log, and `git fetch origin <branch>` or `git pull` when you need something from GitHub. The remote is `origin`, the factory repository.
-- A push has to be the whole command: `git push origin <branch>`, not chained after a commit or anything else. Only your `factory/` branches can be pushed. Pushes to `main` or `master`, force pushes, and branch deletions are refused.
+- Use `push_branch` for every delivery. Its input is only `{ "branch": "factory/<type>-<short-slug>" }`; it accepts no shell command, remote, directory, flags, pipes, or redirection. Only your `factory/` branches can be pushed. Pushes to `main` or `master`, force pushes, and branch deletions are refused.
 - `gh` is in the shell too and only reads here, for when the work item or a failing check needs a closer look: `gh issue view 12 --comments`, `gh pr checks 34`, `gh run view 991 --log-failed`. It cannot change anything; don't open the pull request yourself.
 
 ## What the factory already knows

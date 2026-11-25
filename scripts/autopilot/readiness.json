@@ -1,20 +1,38 @@
 {
   "schemaVersion": 1,
-  "observedAt": "2026-11-25T16:08:45Z",
+  "observedAt": "2026-11-25T17:25:47Z",
   "status": "blocked",
   "dispatchEnabled": false,
-  "runtime": "EVE guarded Beam implementer; FACTORY_LOCAL_CHATGPT is opt-in only",
+  "runtime": "Default EVE guarded Beam implementer; explicitly selected owner Codex never falls back",
   "codex": {
     "version": "0.167.0",
     "authentication": "ChatGPT",
     "visibleTasks": 0,
     "environmentId": null,
-    "controllerDispatchIntegrated": false
+    "localExecutionPolicy": "unchanged; local Codex shell refusal remains",
+    "cloudExecutionVerified": false
+  },
+  "adapter": {
+    "codeImplemented": true,
+    "enabled": false,
+    "independentReview": "pending",
+    "doctorCanary": "not-tested",
+    "automaticMissionEnrollment": false,
+    "automaticPrPublication": false,
+    "connector": "scl_wC6nWjuHoiEoEqVPgwJA",
+    "environments": ["development"],
+    "triggersEnabled": false,
+    "ownerConsent": "completed",
+    "catalogVerified": true,
+    "deviceId": "68702b78-725a-4b76-878f-f1693f485414",
+    "deviceStatus": "Online"
   },
   "blockers": [
     "CODEX_ENVIRONMENT_UNVERIFIED",
-    "CONTROLLER_DISPATCH_RECEIPT_NOT_ESTABLISHED",
-    "GITHUB_PROVIDER_PARTIAL_OUTAGE"
+    "OWNER_MISSION_ENROLLMENT_REQUIRED",
+    "OWNER_EXECUTOR_GUARDIAN_REVIEW_REQUIRED",
+    "OWNER_EXECUTOR_DOCTOR_CANARY_NOT_ESTABLISHED",
+    "CLOUD_RESULT_PUBLICATION_UNVERIFIED"
   ],
   "board": {
     "url": "https://github.com/users/xps-admin/projects/4",
@@ -25,6 +43,17 @@
     "workerIssue": 4,
     "workerItem": "PVTI_lAHOEDwFpM4BtMwCzhL1oI4"
   },
-  "resume": "Verify an existing target Codex environment through a permitted official surface, obtain independent review of the executor commit, bind it outside checkout, then run the documented plan command before one authorized canary.",
-  "source": "https://www.githubstatus.com/api/v2/status.json"
+  "target": {
+    "bootstrapPr": "https://github.com/xps-admin/eve-software-factory-template/pull/1",
+    "mergeCommit": "bbec11c56187a36d858ec04ccb16bba30f57fd63",
+    "requiredCheck": "Factory validation",
+    "checkAppId": 15368,
+    "protectionVerified": true
+  },
+  "resume": "Independently review the inactive adapter, run its fixed development doctor, verify the existing official target Codex environment, enroll a reviewed owner binding and mission, pass plan, and execute one authorized canary. Result publication remains a separate verified gate.",
+  "historicalProviderIncident": {
+    "observedAt": "2026-11-25T16:08:45Z",
+    "source": "https://www.githubstatus.com/api/v2/status.json",
+    "note": "Major partial outage observed then; later target writes and merge succeeded."
+  }
 }

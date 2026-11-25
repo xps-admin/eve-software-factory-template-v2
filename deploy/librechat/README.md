@@ -1,6 +1,6 @@
 # EVE Factory Chat
 
-This deploys the real LibreChat application with nine named agents, native subagent delegation, a black background with white text, and authenticated tools for the existing EVE factory. LibreChat owns conversations. EVE remains the engineering controller. GitHub remains the work ledger. The configured coding path is an owner-side ChatGPT-authenticated Codex worker on JARVIS; its availability and ability to execute commands remain unverified until actual runtime receipts establish them.
+This deploys the real LibreChat application with nine named agents, native subagent delegation, a black background with white text, and authenticated tools for the existing EVE factory. LibreChat owns conversations. EVE remains the engineering controller. GitHub remains the work ledger. The active factory coding path is EVE's guarded native free-model station. An optional owner-side ChatGPT-authenticated Codex route on JARVIS remains disabled until enrollment and execution gates pass; its availability and ability to execute commands remain unverified until actual runtime receipts establish them.
 
 ## Provenance
 
@@ -16,9 +16,11 @@ This deploys the real LibreChat application with nine named agents, native subag
 
 ## Deployment
 
-Use two services in the dedicated EVE Factory Chat Railway project. MongoDB has a persistent `/data/db` volume and private networking only. The application is built from this Dockerfile with the repository root as its build context, listens on port 3080 and exposes only the authenticated LibreChat application. Set the healthcheck to `/api/config`. Do not mount an empty volume over `/app` or the source directory.
+Use two services in the dedicated EVE Factory Chat Railway project. MongoDB has a persistent `/data/db` volume and private networking only. The application is built from this Dockerfile with the repository root as its build context, listens on port 3080 and exposes only the authenticated LibreChat application. Set the healthcheck to `/readyz`. Do not mount an empty volume over `/app` or the source directory.
 
-The first boot creates Jeremy's verified local owner through LibreChat's own registration service, logs into the private API, creates the nine named agents and attaches authenticated EVE tools. Foreman receives the submit tool and eight native subagents. The other agents receive status and registry tools. Exact tool sets are read back, so additional privileges fail verification. Foreman's saved team is separately read back and checked for the exact eight IDs and restrictive delegation flags. A local receipt is written to `/app/eve/registration-receipt.json`; no bearer token or password is written there. Existing account passwords and agents are preserved on restart. Registry setup failure stops the application; a transient web healthcheck alone does not certify the team. Removing `EVE_OWNER_PASSWORD` after the initial bootstrap disables further automatic registry setup.
+The first boot creates Jeremy's verified local owner through LibreChat's registration service. A trusted startup-only provisioner then invokes the pinned native agent create/update controllers with their role checks, configuration middleware, MCP authorization, schemas, versioning and permission side effects intact. It never calls browser-only management routes or changes their authentication rules. It accepts only the existing verified, active, sole ADMIN owner. Native first-boot role defaults and configured interface permissions are initialized before provisioning. Foreman receives the submit tool and eight native subagents; the other agents receive status and registry tools.
+
+Every startup reads back exact model/provider, instructions, tools, owner and the two private owner ACL grants per agent. Additional privileges, public/group grants, duplicate names or configuration drift fail verification. Foreman's saved team must contain the exact eight IDs with restrictive delegation flags. A receipt is written to `/app/eve/registration-receipt.json` only after all checks pass. Existing passwords, agent IDs and valid versions are preserved on restart. The model proxy and web backend start only after owner and registry setup both exit successfully, so a healthy listener cannot precede team verification. Removing the initial bootstrap password does not disable registry verification.
 
 The bootstrap password is generated privately and stored with Windows CurrentUser DPAPI on JARVIS, outside this repository. It is never committed or printed. Open registration, social registration and unauthenticated chat remain disabled. The EVE tools additionally verify the current chat user's server-supplied email against the configured owner; another account does not inherit factory access.
 
@@ -30,7 +32,7 @@ The bootstrap password is generated privately and stored with Windows CurrentUse
 | `JWT_SECRET`, `JWT_REFRESH_SECRET` | Independent random 32-byte signing secrets |
 | `CREDS_KEY`, `CREDS_IV` | Random 32-byte key and 16-byte IV in hexadecimal |
 | `EVE_OWNER_EMAIL` | `jeremy@strategicmindsai.com` |
-| `EVE_OWNER_PASSWORD` | Privately generated initial owner password; remove after setup if desired |
+| `EVE_OWNER_PASSWORD` | Privately generated initial owner password; existing accounts are never reset |
 | `EVE_FACTORY_GATEWAY` | `1`; enables the fixed authenticated EVE model relay |
 | `EVE_BASE_URL` | HTTPS URL of the existing EVE V2 controller |
 | `FACTORY_INTAKE_TOKEN` | Dedicated caller credential for existing EVE intake, at least 32 characters |

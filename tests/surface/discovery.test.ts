@@ -92,13 +92,13 @@ describe("the stations", () => {
   });
 
   test.each(["analyst", "implementer", "reviewer"])(
-    "%s uses git and gh in its shell: no gh or git tool, and none of the old branch tools",
+    "%s uses git and gh in its shell, with structured push only for the implementer",
     (station) => {
       const tools = discovery.stationTools[station] ?? [];
       expect(tools).toContain("bash");
       expect(tools).not.toContain("gh");
       expect(tools).not.toContain("git");
-      expect(tools).not.toContain("push_branch");
+      expect(tools.includes("push_branch")).toBe(station === "implementer");
       expect(tools).not.toContain("checkout_branch");
     }
   );
@@ -114,7 +114,9 @@ describe("the stations", () => {
       "web_fetch",
       "write_file",
     ];
-    expect(discovery.stationTools.implementer).toEqual(workbench);
+    expect(discovery.stationTools.implementer).toEqual(
+      [...workbench, "push_branch"].sort()
+    );
     expect(discovery.stationTools.reviewer).toEqual(workbench);
     expect(discovery.stationTools.analyst).toEqual(
       [...workbench, "save_artifact"].sort()

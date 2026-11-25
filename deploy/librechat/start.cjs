@@ -5,6 +5,7 @@ process.env.NODE_ENV = "production";
 process.env.CONFIG_PATH ||= "/app/eve/librechat.yaml";
 const children = new Set();
 let stopping = false;
+let guard;
 
 function child(file) {
   const processChild = spawn(process.execPath, [file], {
@@ -14,6 +15,10 @@ function child(file) {
   });
   children.add(processChild);
   processChild.on("exit", () => children.delete(processChild));
+  processChild.on("error", () => {
+    console.error("EVE application process failed to start.");
+    stop(1);
+  });
   return processChild;
 }
 function stop(code = 0) {
@@ -21,6 +26,8 @@ function stop(code = 0) {
     return;
   }
   stopping = true;
+  process.exitCode = code;
+  guard?.close();
   for (const processChild of children) {
     processChild.kill("SIGTERM");
   }
@@ -31,28 +38,37 @@ process.on("SIGINT", () => stop());
 
 const bootstrap = child("/app/eve/bootstrap-owner.cjs");
 bootstrap.on("exit", (code) => {
-  if (code !== 0) {
-    return process.exit(code || 1);
+  if (stopping) {
+    return;
   }
-  const guard = createServer();
-  guard.on("error", () => {
-    console.error("EVE model guard failed to start.");
+  if (code !== 0) {
     stop(1);
-  });
-  guard.listen(3081, "127.0.0.1", () => {
-    console.log("EVE free-model guard listening on loopback.");
-    const backend = child("/app/api/server/index.js");
-    backend.on("exit", (backendCode) => {
-      guard.close();
-      stop(backendCode || 1);
+    return;
+  }
+  // Registration uses native startup services. No public listener exists until
+  // ownership, ACLs and all eight Foreman relationships have passed read-back.
+  const registry = child("/app/eve/register-agents.cjs");
+  registry.on("exit", (registryCode) => {
+    if (stopping) {
+      return;
+    }
+    if (registryCode !== 0) {
+      console.error("EVE agent registry failed. Application remains stopped.");
+      stop(1);
+      return;
+    }
+    guard = createServer();
+    guard.on("error", () => {
+      console.error("EVE model guard failed to start.");
+      stop(1);
     });
-    const registry = child("/app/eve/register-agents.cjs");
-    registry.on("exit", (registryCode) => {
-      if (registryCode !== 0) {
-        console.error("EVE agent registry failed. Stopping the application.");
-        guard.close();
-        stop(1);
+    guard.listen(3081, "127.0.0.1", () => {
+      if (stopping) {
+        return;
       }
+      console.log("EVE free-model guard listening on loopback.");
+      const backend = child("/app/api/server/index.js");
+      backend.on("exit", (backendCode) => stop(backendCode || 1));
     });
   });
 });

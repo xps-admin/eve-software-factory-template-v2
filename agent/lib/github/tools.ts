@@ -2,12 +2,14 @@ import type { SandboxEnvironment } from "eve/sandbox";
 import type { VercelSandboxSession } from "eve/sandbox/vercel";
 import { defineTool } from "eve/tools";
 import { type BashToolInput, type BashToolOutput, bash } from "eve/tools/bash";
+import { z } from "zod";
 import { FACTORY_BRANCH_PREFIX, FACTORY_REPO } from "../constants.js";
 import {
   bashPolicy,
   GH_ONLY,
   MAX_GH_STEPS,
   shellAvailable,
+  shellDecision,
 } from "./approval.js";
 import {
   type GhInvocation,
@@ -458,6 +460,86 @@ const runPush = async (
   return completed(await runGitPush(sandbox, branch, lease));
 };
 
+const PUSH_BRANCH_INPUT = z.strictObject({
+  branch: z
+    .string()
+    .min(1)
+    .max(256)
+    .refine((branch) => validateBranch(branch) === null, {
+      message: "Name an exact factory feature branch.",
+    })
+    .describe("The exact committed factory/ feature branch to push."),
+});
+
+const pushAnalysis = (
+  branch: string
+): Extract<ShellAnalysis, { kind: "push" }> => ({
+  args: ["origin", branch],
+  directory: null,
+  kind: "push",
+});
+
+/**
+ * Delivers the implementer's branch without asking the model to render a
+ * shell command. Approval and execution use the same existing push policy,
+ * branch parser, fixed remote, credential lease, and signed-push option.
+ * No command, remote, directory, refspec, or push options are accepted.
+ */
+export const pushBranchTool = (options: {
+  environment: FactoryEnvironment;
+  lease?: LeaseDependencies;
+}) =>
+  defineTool({
+    approval(ctx) {
+      const input = PUSH_BRANCH_INPUT.safeParse(ctx.toolInput);
+      if (!input.success) {
+        return {
+          reason: "Supply only the exact factory feature branch name.",
+          type: "denied",
+        };
+      }
+      return shellDecision(
+        pushAnalysis(input.data.branch),
+        "implementer",
+        ctx.session.auth.current
+      );
+    },
+    description:
+      "Push your committed factory/ feature branch through the runtime's guarded Git delivery path. " +
+      "Call this after committing, instead of putting git push in bash. Pass only the branch name. " +
+      "A failed push returns pushed:false and its exit code; stop and report the failure.",
+    async execute(rawInput, ctx) {
+      // Validate again before accessing the sandbox, even for a direct call.
+      const { branch } = PUSH_BRANCH_INPUT.parse(rawInput);
+      const analysis = pushAnalysis(branch);
+      const decision = shellDecision(
+        analysis,
+        "implementer",
+        ctx.session.auth.current
+      );
+      if (decision !== "not-applicable") {
+        throw new Error(
+          typeof decision === "object" && decision.type === "denied"
+            ? decision.reason
+            : "This branch push is not permitted."
+        );
+      }
+      const sandbox: LeaseSandbox = await ctx.getSandbox(options.environment);
+      const result = await runPush(
+        sandbox,
+        analysis,
+        "implementer",
+        options.lease
+      );
+      return {
+        ...result,
+        branch,
+        pushed: result.status === "completed" && result.exitCode === 0,
+      };
+    },
+    inputSchema: PUSH_BRANCH_INPUT,
+  });
+
 export const WHOLE_COMMANDS_ONLY =
   "No read-only GitHub credential is available here, so gh cannot be used in this sandbox, and git reaches GitHub only as a whole command: git fetch origin <branch>, with every argument written out and no pipes, variables, or redirects. If the work needs something from GitHub that the task did not give you, say what in your structured output.";
 
@@ -507,7 +589,7 @@ export const leaseExports = (placeholder: string, role: ShellRole): string =>
 const READS = `git and gh work here as usual, against ${FACTORY_REPO} (leave out --repo). Reading works anywhere in a command, pipes included: gh issue view 12 --comments, gh pr view 34 --json title,body,headRefName,isDraft, gh pr diff 34, gh pr checks 34, gh run view 991 --log-failed, gh label list, git fetch origin <branch>.`;
 
 const GITHUB_NOTES: Readonly<Record<ShellRole, string>> = {
-  implementer: `${READS} gh is read-only here. To deliver your committed branch, make git push the whole command: git push origin <branch>. Only branches that start with ${FACTORY_BRANCH_PREFIX} can be pushed; force pushes and deleting branches are refused.`,
+  implementer: `${READS} gh is read-only here. To deliver your committed branch, call push_branch with its exact branch name. Only branches that start with ${FACTORY_BRANCH_PREFIX} can be pushed; force pushes and deleting branches are refused.`,
   orchestrator: `Here this runs gh, the GitHub CLI, and nothing else. gh works against ${FACTORY_REPO} (leave out --repo). Every command is one gh command, or several joined with &&, with every argument written out: no pipes, no variables, no redirects, no other programs. Shape what comes back with --json and --jq. Examples: gh issue view 12 --comments; gh pr view 34 --json title,body,headRefName,isDraft; gh pr diff 34; gh run view 991 --log-failed; gh issue comment 12 --body "Classification is complete."; gh issue edit 12 --add-label bug && gh issue comment 12 --body "Labeled."; gh pr create --draft --head factory/bug-fix-login --base main --title "Fix login 500" --body "...". For text with several lines, or with a dollar sign or a backtick in it, use --body "$(cat <<'EOF' ... EOF)". Merging and pushing are not available.`,
   reader: `${READS} gh is read-only here and this agent never pushes.`,
 };

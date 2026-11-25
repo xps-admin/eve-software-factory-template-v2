@@ -7,7 +7,11 @@ const {
   validateRequest,
 } = require("./gateway-guard.cjs");
 const { callTool } = require("./mcp-bridge.cjs");
-const { verifyAgent, verifyTeam } = require("./registry-policy.cjs");
+const {
+  verifyAgent,
+  verifyTeam,
+  verifyPrivateAcl,
+} = require("./registry-policy.cjs");
 const model = (pricing) => () =>
   Promise.resolve({
     json: () =>
@@ -424,4 +428,97 @@ test("owner bootstrap stops on role drift or unfinished index creation", async (
   const failedIndex = await simulateOwnerBootstrap({ failIndex: true });
   assert.equal(failedIndex.code, 1);
   assert.deepEqual(failedIndex.calls, ["connect", "index-start", "disconnect"]);
+});
+
+test("native registry requires exactly two private owner grants and rejects broad access", () => {
+  const roles = [
+    { _id: "agent-role", permBits: 15, resourceType: "agent" },
+    { _id: "remote-role", permBits: 15, resourceType: "remoteAgent" },
+  ];
+  const entries = roles.map((role) => ({
+    grantedBy: "owner",
+    permBits: 15,
+    principalId: "owner",
+    principalType: "user",
+    resourceType: role.resourceType,
+    roleId: role._id,
+  }));
+  const contract = { ownerId: "owner", principalType: "user", roles };
+  verifyPrivateAcl(entries, contract);
+  for (const invalid of [
+    entries.slice(0, 1),
+    [...entries, { ...entries[0], principalType: "public" }],
+    [{ ...entries[0], principalId: "another-user" }, entries[1]],
+    [{ ...entries[0], principalType: "group" }, entries[1]],
+    [{ ...entries[0], permBits: 1 }, entries[1]],
+    [{ ...entries[0], roleId: "wrong-role" }, entries[1]],
+    [{ ...entries[0], expiredAt: new Date() }, entries[1]],
+    [{ ...entries[0], inheritedFrom: "group-policy" }, entries[1]],
+  ]) {
+    assert.throws(() => verifyPrivateAcl(invalid, contract), {
+      message: "AGENT_PRIVATE_OWNER_ACL_MISMATCH",
+    });
+  }
+});
+
+function simulateStartup() {
+  const { EventEmitter } = require("node:events");
+  const processes = [];
+  const calls = [];
+  const fakeProcess = { env: {}, execPath: "node", on: () => undefined };
+  const guard = new EventEmitter();
+  guard.close = () => calls.push("guard-close");
+  guard.listen = (_port, _host, callback) => {
+    calls.push("guard-listen");
+    callback();
+  };
+  require("node:vm").runInNewContext(
+    require("node:fs").readFileSync(
+      require("node:path").join(__dirname, "start.cjs"),
+      "utf8"
+    ),
+    {
+      console: { error: () => undefined, log: () => undefined },
+      process: fakeProcess,
+      require: (name) => {
+        if (name === "./gateway-guard.cjs") {
+          return { createServer: () => guard };
+        }
+        if (name === "node:child_process") {
+          return {
+            spawn: (_executable, args) => {
+              const child = new EventEmitter();
+              child.kill = () => calls.push("child-kill");
+              processes.push({ child, file: args[0] });
+              return child;
+            },
+          };
+        }
+        throw new Error("UNEXPECTED_STARTUP_IMPORT");
+      },
+      setTimeout: () => ({ unref: () => undefined }),
+    }
+  );
+  return { calls, fakeProcess, processes };
+}
+test("web and model listeners wait for verified native registration", () => {
+  const simulation = simulateStartup();
+  assert.deepEqual(
+    simulation.processes.map((p) => p.file),
+    ["/app/eve/bootstrap-owner.cjs"]
+  );
+  simulation.processes[0].child.emit("exit", 0);
+  assert.equal(simulation.processes[1].file, "/app/eve/register-agents.cjs");
+  assert.deepEqual(simulation.calls, []);
+  simulation.processes[1].child.emit("exit", 0);
+  assert.deepEqual(simulation.calls, ["guard-listen"]);
+  assert.equal(simulation.processes[2].file, "/app/api/server/index.js");
+});
+test("failed native registration retains a failure exit and never opens the backend", () => {
+  const simulation = simulateStartup();
+  simulation.processes[0].child.emit("exit", 0);
+  simulation.processes[1].child.emit("exit", 1);
+  assert.equal(simulation.fakeProcess.exitCode, 1);
+  assert.equal(simulation.processes.length, 2);
+  assert.deepEqual(simulation.calls, []);
 });
