@@ -28,8 +28,8 @@ describe("discovery", () => {
     expect(isClean(discovery)).toBe(true);
   });
 
-  test("the main agent runs on Fable 5.2", () => {
-    expect(discovery.model).toBe("anthropic/claude-opus-5.5-fast");
+  test("the main agent exposes the guarded Beam model", () => {
+    expect(discovery.model).toBe("gateway/reflection/beam-free");
   });
 });
 
@@ -182,6 +182,10 @@ describe("routes", () => {
     ]);
   });
 
+  test("the private chat relay has only its fixed completion route", () => {
+    expect(routesOf("chat")).toEqual(["POST /chat/v1/chat/completions"]);
+  });
+
   test("the GitHub and Linear webhooks are still served", () => {
     expect(routesOf("github")).toEqual(["POST /eve/v1/github"]);
     expect(routesOf("linear")).toEqual(["POST /eve/v1/linear"]);
@@ -189,9 +193,9 @@ describe("routes", () => {
 
   test("no custom route sits under eve's own prefix", () => {
     const custom = discovery.channels.filter(
-      (entry) => entry.name === "intake"
+      (entry) => entry.name === "intake" || entry.name === "chat"
     );
-    expect(custom).toHaveLength(2);
+    expect(custom).toHaveLength(3);
     for (const route of custom) {
       expect(route.urlPath.startsWith("/eve/")).toBe(false);
     }

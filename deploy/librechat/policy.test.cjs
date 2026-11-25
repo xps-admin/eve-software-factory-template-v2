@@ -1,0 +1,347 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  factoryRelay,
+  freeModel,
+  validateRequest,
+} = require("./gateway-guard.cjs");
+const { callTool } = require("./mcp-bridge.cjs");
+const { verifyAgent, verifyTeam } = require("./registry-policy.cjs");
+const model = (pricing) => () =>
+  Promise.resolve({
+    json: () =>
+      Promise.resolve({ data: [{ id: "reflection/beam-free", pricing }] }),
+    ok: true,
+  });
+
+test("gateway fails closed for a missing model or any nonzero price", async () => {
+  await freeModel(model({ input: "0", output: "0" }));
+  await assert.rejects(freeModel(model({ input: "0", output: "0.000001" })), {
+    message: "FREE_MODEL_UNAVAILABLE",
+  });
+  await assert.rejects(
+    freeModel(model({ fee: "1", input: "0", output: "0" })),
+    { message: "FREE_MODEL_UNAVAILABLE" }
+  );
+  await assert.rejects(freeModel(model({ input: "0" })), {
+    message: "FREE_MODEL_UNAVAILABLE",
+  });
+  await Promise.all(
+    [
+      false,
+      true,
+      null,
+      "",
+      " ",
+      "NaN",
+      "1e-400",
+      "0x0",
+      "0\n",
+      "0\r\n",
+      "-0",
+      -0,
+      Number.POSITIVE_INFINITY,
+    ].map((input) =>
+      assert.rejects(freeModel(model({ input, output: "0" })), {
+        message: "FREE_MODEL_UNAVAILABLE",
+      })
+    )
+  );
+  await assert.rejects(
+    freeModel(() =>
+      Promise.resolve({ json: () => Promise.resolve({ data: [] }), ok: true })
+    ),
+    { message: "FREE_MODEL_UNAVAILABLE" }
+  );
+  await assert.rejects(
+    freeModel(() =>
+      Promise.resolve({
+        json: () =>
+          Promise.resolve({
+            data: [
+              {
+                id: "reflection/beam-free",
+                pricing: { input: "0", output: "0" },
+              },
+              {
+                id: "reflection/beam-free",
+                pricing: { input: "1", output: "1" },
+              },
+            ],
+          }),
+        ok: true,
+      })
+    ),
+    { message: "FREE_MODEL_UNAVAILABLE" }
+  );
+});
+
+test("paid model identifiers and routing overrides cannot reach the gateway", () => {
+  assert.throws(
+    () => validateRequest({ messages: [], model: "openai/gpt-5" }),
+    { message: "MODEL_NOT_ALLOWED" }
+  );
+  assert.throws(
+    () =>
+      validateRequest({
+        messages: [],
+        model: "reflection/beam-free",
+        providerOptions: { gateway: { models: ["paid"] } },
+      }),
+    { message: "REQUEST_OPTION_NOT_ALLOWED" }
+  );
+  assert.throws(
+    () =>
+      validateRequest({
+        max_tokens: 100_000,
+        messages: [],
+        model: "reflection/beam-free",
+      }),
+    { message: "OUTPUT_LIMIT_EXCEEDED" }
+  );
+  assert.equal(
+    validateRequest({ messages: [], model: "reflection/beam-free" }).max_tokens,
+    4096
+  );
+});
+
+const ownerEnv = {
+  EVE_ALLOWED_CHAT_EMAIL: "owner@example.test",
+  EVE_BASE_URL: "https://factory.example.test",
+  EVE_CHAT_USER_EMAIL: "owner@example.test",
+  EVE_CHAT_USER_ID: "owner-id",
+  EVE_OWNER_EMAIL: "owner@example.test",
+  FACTORY_INTAKE_TOKEN: "test-token-with-at-least-thirty-two-characters",
+  VERCEL_AUTOMATION_BYPASS_SECRET: "synthetic-bypass",
+};
+
+test("bridge rejects another chat user before contacting the factory", async () => {
+  let called = false;
+  await assert.rejects(
+    callTool(
+      "eve_get_ticket",
+      { ticketId: "ticket_1" },
+      { ...ownerEnv, EVE_CHAT_USER_EMAIL: "other@example.test" },
+      () => {
+        called = true;
+        return Promise.reject(new Error("UNEXPECTED_CALL"));
+      }
+    ),
+    { message: "CHAT_OWNER_REQUIRED" }
+  );
+  assert.equal(called, false);
+});
+
+test("bridge preserves authorization, caller-bound idempotency and the actual receipt", async () => {
+  const requests = [];
+  const fetcher = (url, options) => {
+    requests.push({ options, url: String(url) });
+    return Promise.resolve({
+      ok: true,
+      text: () =>
+        Promise.resolve(
+          JSON.stringify({ status: "queued", ticketId: "ticket_1" })
+        ),
+    });
+  };
+  const args = {
+    body: "No real work.",
+    requestKey: "synthetic-001",
+    title: "Synthetic verification",
+  };
+  const result = await callTool("eve_submit_ticket", args, ownerEnv, fetcher);
+  await callTool("eve_submit_ticket", args, ownerEnv, fetcher);
+  await callTool(
+    "eve_submit_ticket",
+    args,
+    { ...ownerEnv, EVE_CHAT_USER_ID: "second-owner-id" },
+    fetcher
+  );
+  assert.equal(result.status, "queued");
+  assert.equal(
+    requests[0].url,
+    "https://factory.example.test/intake/v1/tickets"
+  );
+  assert.equal(
+    requests[0].options.headers.Authorization,
+    `Bearer ${ownerEnv.FACTORY_INTAKE_TOKEN}`
+  );
+  assert.equal(
+    requests[0].options.headers["x-vercel-protection-bypass"],
+    "synthetic-bypass"
+  );
+  assert.equal(
+    JSON.parse(requests[0].options.body).externalId,
+    JSON.parse(requests[1].options.body).externalId
+  );
+  assert.notEqual(
+    JSON.parse(requests[0].options.body).externalId,
+    JSON.parse(requests[2].options.body).externalId
+  );
+});
+
+test("ticket status cannot be used for arbitrary paths and the bridge follows no redirects", async () => {
+  await assert.rejects(
+    callTool("eve_get_ticket", { ticketId: "../secrets" }, ownerEnv, () =>
+      Promise.reject(new Error("UNEXPECTED_CALL"))
+    ),
+    { message: "INVALID_TICKET_ID" }
+  );
+  await callTool(
+    "eve_get_ticket",
+    { ticketId: "ticket_1" },
+    ownerEnv,
+    (url, options) => {
+      assert.equal(
+        String(url),
+        "https://factory.example.test/intake/v1/tickets/ticket_1"
+      );
+      assert.equal(options.redirect, "error");
+      assert.equal(options.method, "GET");
+      return Promise.resolve({ ok: true, text: () => Promise.resolve("{}") });
+    }
+  );
+});
+
+test("registered specialists reject extra submit privileges and paid-provider drift", () => {
+  const definition = { tools: ["eve_get_ticket", "eve_registry"] };
+  const record = {
+    model: "reflection/beam-free",
+    provider: "Vercel Free",
+    tools: ["eve_get_ticket_mcp_eve_factory", "eve_registry_mcp_eve_factory"],
+  };
+  verifyAgent(record, definition, "_mcp_");
+  assert.throws(
+    () =>
+      verifyAgent(
+        {
+          ...record,
+          tools: [...record.tools, "eve_submit_ticket_mcp_eve_factory"],
+        },
+        definition,
+        "_mcp_"
+      ),
+    { message: "AGENT_TOOL_REGISTRATION_FAILED" }
+  );
+  assert.throws(
+    () => verifyAgent({ ...record, model: "paid-model" }, definition, "_mcp_"),
+    { message: "AGENT_PROVIDER_MISMATCH" }
+  );
+});
+
+test("Foreman's saved team must match all eight specialist IDs and restrictive flags", () => {
+  const expected = Array.from({ length: 8 }, (_, index) => `agent_${index}`);
+  const config = {
+    agent_ids: expected,
+    allowSelf: false,
+    enabled: true,
+    shareFiles: false,
+  };
+  verifyTeam(config, expected);
+  assert.throws(() => verifyTeam({ ...config, allowSelf: true }, expected), {
+    message: "FOREMAN_TEAM_REGISTRATION_FAILED",
+  });
+  assert.throws(
+    () => verifyTeam({ ...config, agent_ids: expected.slice(1) }, expected),
+    { message: "FOREMAN_TEAM_REGISTRATION_FAILED" }
+  );
+  assert.throws(
+    () =>
+      verifyTeam(
+        { ...config, agent_ids: [...expected.slice(1), expected[1]] },
+        expected
+      ),
+    { message: "FOREMAN_TEAM_REGISTRATION_FAILED" }
+  );
+});
+
+test("model transport uses only the configured authenticated EVE relay", () => {
+  const relay = factoryRelay({ ...ownerEnv, EVE_FACTORY_GATEWAY: "1" });
+  assert.equal(
+    String(relay.url),
+    "https://factory.example.test/chat/v1/chat/completions"
+  );
+  assert.equal(
+    relay.headers.Authorization,
+    `Bearer ${ownerEnv.FACTORY_INTAKE_TOKEN}`
+  );
+  assert.equal(relay.headers["x-vercel-protection-bypass"], "synthetic-bypass");
+  assert.throws(() => factoryRelay(ownerEnv), {
+    message: "FACTORY_RELAY_NOT_CONFIGURED",
+  });
+  assert.throws(
+    () =>
+      factoryRelay({
+        ...ownerEnv,
+        EVE_BASE_URL: "http://factory.example.test",
+        EVE_FACTORY_GATEWAY: "1",
+      }),
+    { message: "INVALID_FACTORY_RELAY_URL" }
+  );
+  assert.throws(
+    () =>
+      factoryRelay({
+        ...ownerEnv,
+        EVE_FACTORY_GATEWAY: "1",
+        FACTORY_INTAKE_TOKEN: "short",
+      }),
+    { message: "FACTORY_RELAY_AUTH_MISSING" }
+  );
+});
+
+test("billable Gateway server tools are denied while ordinary MCP function tools remain available", () => {
+  const base = { messages: [], model: "reflection/beam-free" };
+  assert.throws(
+    () =>
+      validateRequest({
+        ...base,
+        tools: [{ type: "vercel:perplexity_search" }],
+      }),
+    { message: "SERVER_TOOLS_NOT_ALLOWED" }
+  );
+  assert.throws(
+    () =>
+      validateRequest({
+        ...base,
+        tool_choice: { type: "vercel:perplexity_search" },
+      }),
+    { message: "SERVER_TOOLS_NOT_ALLOWED" }
+  );
+  const tools = [
+    {
+      function: {
+        description: "Read an authenticated ticket",
+        name: "eve_get_ticket_mcp_eve_factory",
+        parameters: {
+          properties: { ticketId: { type: "string" } },
+          required: ["ticketId"],
+          type: "object",
+        },
+      },
+      type: "function",
+    },
+  ];
+  assert.deepEqual(validateRequest({ ...base, tools }).tools, tools);
+  assert.deepEqual(
+    validateRequest({
+      ...base,
+      tool_choice: {
+        function: { name: "eve_get_ticket_mcp_eve_factory" },
+        type: "function",
+      },
+      tools,
+    }).tools,
+    tools
+  );
+  assert.throws(
+    () =>
+      validateRequest({
+        ...base,
+        tools: [
+          { ...tools[0], providerOptions: { gateway: { models: ["paid"] } } },
+        ],
+      }),
+    { message: "SERVER_TOOLS_NOT_ALLOWED" }
+  );
+});

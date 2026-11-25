@@ -13,6 +13,7 @@ import { GITHUB_CONNECTOR, githubCredentials } from "./credentials.js";
 import { basePolicy, withBasePolicy } from "./egress.js";
 import { pushCommandLine } from "./git-cli.js";
 import { mintInstallationToken } from "./git-remote.js";
+import { GITHUB_INSTALLATION } from "./installation.js";
 import {
   PUSH_SIGNED_SCRIPT,
   SIGNED_PUSH_TIMEOUT_MS,
@@ -114,6 +115,7 @@ export type TokenMinter = (
  */
 export const connectMinter: TokenMinter = (permissions) =>
   getToken(GITHUB_CONNECTOR, {
+    ...GITHUB_INSTALLATION,
     authorizationDetails: [
       {
         org: factoryRepo.owner,

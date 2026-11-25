@@ -25,6 +25,7 @@
   "dependencies": {
     "@vercel/blob": "^2.9.0",
     "@vercel/connect": "^2.9.3",
+    "@vercel/oidc": "3.2.0",
     "ai": "^7.0.173",
     "eve": "1.2.0",
     "zod": "4.6.7"

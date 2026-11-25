@@ -35,7 +35,12 @@ import type {
 import type { ShellRole } from "#lib/github/shims.js";
 import type { bashTool, leaseExports } from "#lib/github/tools.js";
 import type { Ticket } from "#lib/intake/ticket.js";
-import type { FactoryAgent, FactoryModel, MODELS } from "#lib/models.js";
+import type {
+  FactoryAgent,
+  FactoryModel,
+  MODEL_IDS,
+  MODELS,
+} from "#lib/models.js";
 import type { StationResult } from "#lib/stations/result.js";
 import type { Triage, TriageLane } from "#lib/triage/decisions.js";
 import type { GhRunner } from "#lib/triage/github.js";
@@ -452,12 +457,16 @@ describe("model assignments", () => {
     >();
   });
 
-  test("the orchestrator and decision ids are pinned as literal types", () => {
+  test("cloud ids stay literal while runtime models implement their contracts", () => {
     expectTypeOf<
-      (typeof MODELS)["orchestrator"]
-    >().toEqualTypeOf<"anthropic/claude-opus-5.5-fast">();
+      (typeof MODEL_IDS)["orchestrator"]
+    >().toEqualTypeOf<"reflection/beam-free">();
     expectTypeOf<
-      (typeof MODELS)["decision"]
-    >().toEqualTypeOf<"google/gemini-decision-1">();
+      (typeof MODEL_IDS)["decision"]
+    >().toEqualTypeOf<"reflection/beam-free">();
+    expectTypeOf<
+      (typeof MODELS)["orchestrator"]["doGenerate"]
+    >().toBeFunction();
+    expectTypeOf<(typeof MODELS)["decision"]["doDecide"]>().toBeFunction();
   });
 });

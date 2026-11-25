@@ -52,6 +52,7 @@ vi.mock("@vercel/connect", async (importOriginal) => ({
 const context = (
   options: {
     permission?: Role | "error" | "throw";
+    repository?: unknown;
     response?: { body: Record<string, unknown>; ok: boolean };
     senderLogin?: string;
     senderType?: "User" | "Bot";
@@ -77,12 +78,14 @@ const context = (
         return { body: { role_name: options.permission ?? "write" }, ok: true };
       },
     },
-    repository: {
-      fullName: "acme/widgets",
-      id: 1,
-      name: "widgets",
-      owner: "acme",
-    },
+    repository: Object.hasOwn(options, "repository")
+      ? options.repository
+      : {
+          fullName: "acme/widgets",
+          id: 1,
+          name: "widgets",
+          owner: "acme",
+        },
     sender: {
       id: 583_231,
       login: options.senderLogin ?? "maintainer",
@@ -523,5 +526,77 @@ describe("the injected tasks name only tools the orchestrator has", () => {
       );
       expect(task).not.toContain("—");
     }
+  });
+});
+
+describe("inbound repository isolation", () => {
+  const labeled = issue("labeled", [{ name: "factory" }]);
+  const opened = {
+    action: "opened",
+    headSha: "abc",
+    pullRequestNumber: 34,
+    raw: {},
+  } as never;
+  const failed = {
+    action: "completed",
+    conclusion: "failure",
+    pullRequests: [34],
+    raw: { check_suite: { head_branch: "factory/test" } },
+  } as never;
+
+  test.each([
+    ["foreign owner", { name: "widgets", owner: "outside" }],
+    ["foreign repository", { name: "other", owner: "acme" }],
+    ["private controller repo", { name: "widgets-v2", owner: "acme" }],
+    [
+      "forged fullName",
+      { fullName: "acme/widgets", name: "widgets", owner: "outside" },
+    ],
+    ["missing repository", undefined],
+    ["null repository", null],
+    ["string repository", "acme/widgets"],
+    ["array repository", ["acme", "widgets"]],
+    ["missing owner", { name: "widgets" }],
+    ["missing name", { owner: "acme" }],
+    ["object owner", { name: "widgets", owner: { login: "acme" } }],
+    ["non-string name", { name: 1, owner: "acme" }],
+    ["padded owner", { name: "widgets", owner: " acme" }],
+  ])(
+    "%s is rejected by all hooks before bot lookup or API access",
+    async (_name, repository) => {
+      vi.stubEnv("FACTORY_BOT_NAME", "");
+      vi.stubEnv("GITHUB_APP_SLUG", "");
+      vi.mocked(getConnectorMetadata).mockClear();
+      const { ctx, requests } = context({ permission: "admin", repository });
+      expect(
+        await onComment(ctx, comment("@foreman execute this", "OWNER"))
+      ).toBeNull();
+      expect(await onIssue(ctx, labeled)).toBeNull();
+      expect(onPullRequest(ctx, opened)).toBeNull();
+      expect(onCheckSuite(ctx, failed)).toBeNull();
+      expect(requests).toEqual([]);
+      expect(getConnectorMetadata).not.toHaveBeenCalled();
+    }
+  );
+
+  test("the configured repository matches case-insensitively without broadening role checks", async () => {
+    const { ctx } = context({
+      permission: "admin",
+      repository: {
+        fullName: "ACME/WIDGETS",
+        id: 1,
+        name: "WIDGETS",
+        owner: "ACME",
+      },
+    });
+    expect(
+      await onComment(ctx, comment("@foreman proceed", "OWNER"))
+    ).not.toBeNull();
+    expect(
+      await onComment(ctx, comment("@foreman proceed", "NONE"))
+    ).toBeNull();
+    expect(await onIssue(ctx, labeled)).not.toBeNull();
+    expect(onPullRequest(ctx, opened)).not.toBeNull();
+    expect(onCheckSuite(ctx, failed)).not.toBeNull();
   });
 });
