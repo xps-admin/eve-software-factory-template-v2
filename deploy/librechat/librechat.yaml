@@ -73,6 +73,10 @@ endpoints:
       modelDisplayLabel: Beam Free
       dropParams:
         - user
+      customParams:
+        reasoningKey: reasoning_content
+        includeReasoningContent: true
+        includeReasoningHistory: true
       addParams:
         max_tokens: 4096
 mcpServers:

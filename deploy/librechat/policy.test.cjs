@@ -7,6 +7,7 @@ const {
   validateRequest,
 } = require("./gateway-guard.cjs");
 const { callTool } = require("./mcp-bridge.cjs");
+const { prepareNativeSource } = require("./beam-reasoning-compat.cjs");
 const {
   verifyAgent,
   verifyTeam,
@@ -461,7 +462,7 @@ test("native registry requires exactly two private owner grants and rejects broa
   }
 });
 
-function simulateStartup() {
+function simulateStartup({ compatibilityFailure = false } = {}) {
   const { EventEmitter } = require("node:events");
   const processes = [];
   const calls = [];
@@ -481,6 +482,17 @@ function simulateStartup() {
       console: { error: () => undefined, log: () => undefined },
       process: fakeProcess,
       require: (name) => {
+        if (name === "./beam-reasoning-compat.cjs") {
+          return {
+            installBeamReasoningCompatibility: () => {
+              calls.push("compatibility");
+              if (compatibilityFailure) {
+                throw new Error("NATIVE_REASONING_SOURCE_MISMATCH");
+              }
+              return { sha256: "synthetic", version: "4.2.7" };
+            },
+          };
+        }
         if (name === "./gateway-guard.cjs") {
           return { createServer: () => guard };
         }
@@ -509,9 +521,9 @@ test("web and model listeners wait for verified native registration", () => {
   );
   simulation.processes[0].child.emit("exit", 0);
   assert.equal(simulation.processes[1].file, "/app/eve/register-agents.cjs");
-  assert.deepEqual(simulation.calls, []);
+  assert.deepEqual(simulation.calls, ["compatibility"]);
   simulation.processes[1].child.emit("exit", 0);
-  assert.deepEqual(simulation.calls, ["guard-listen"]);
+  assert.deepEqual(simulation.calls, ["compatibility", "guard-listen"]);
   assert.equal(simulation.processes[2].file, "/app/api/server/index.js");
 });
 test("failed native registration retains a failure exit and never opens the backend", () => {
@@ -520,5 +532,22 @@ test("failed native registration retains a failure exit and never opens the back
   simulation.processes[1].child.emit("exit", 1);
   assert.equal(simulation.fakeProcess.exitCode, 1);
   assert.equal(simulation.processes.length, 2);
-  assert.deepEqual(simulation.calls, []);
+  assert.deepEqual(simulation.calls, ["compatibility"]);
+});
+test("an incompatible native reasoning converter stops before owner setup or listeners", () => {
+  const simulation = simulateStartup({ compatibilityFailure: true });
+  assert.equal(simulation.fakeProcess.exitCode, 1);
+  assert.equal(simulation.processes.length, 0);
+  assert.deepEqual(simulation.calls, ["compatibility"]);
+});
+
+test("native reasoning compatibility rejects an unpinned version or source", () => {
+  assert.throws(() => prepareNativeSource("synthetic", "4.2.8"), {
+    message: "NATIVE_REASONING_VERSION_MISMATCH",
+  });
+  for (const source of ["synthetic", "", null]) {
+    assert.throws(() => prepareNativeSource(source, "4.2.7"), {
+      message: "NATIVE_REASONING_SOURCE_MISMATCH",
+    });
+  }
 });

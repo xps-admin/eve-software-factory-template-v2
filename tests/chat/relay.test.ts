@@ -187,21 +187,65 @@ describe("private project-identity chat relay", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  test("returns sanitized upstream errors without following a redirect or retrying", async () => {
+  test.each([400, 401, 402, 403, 404, 413, 415, 422, 429, 500, 502, 503])(
+    "preserves upstream HTTP %s without exposing its body or retrying",
+    async (status) => {
+      const fetcher = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json(catalog()))
+        .mockResolvedValueOnce(
+          new Response("sensitive upstream error", { status })
+        );
+      const relay = createChatRelay({
+        fetch: fetcher,
+        getToken: async () => OIDC,
+        intakeToken: () => OWNER_TOKEN,
+      });
+      const response = await relay(request());
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({
+        error: {
+          message: `GATEWAY_HTTP_${status}`,
+          type: "eve_gateway_policy",
+        },
+      });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  test("preserves returned assistant reasoning and matching tool results unchanged", async () => {
+    const messages = [
+      { content: "Synthetic registry request.", role: "user" },
+      {
+        content: null,
+        reasoning_content: "Synthetic reasoning received from the provider.",
+        role: "assistant",
+        tool_calls: [
+          {
+            function: { arguments: "{}", name: "eve_registry" },
+            id: "call_synthetic",
+            type: "function",
+          },
+        ],
+      },
+      {
+        content: "Synthetic registry result.",
+        role: "tool",
+        tool_call_id: "call_synthetic",
+      },
+    ];
     const fetcher = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json(catalog()))
-      .mockResolvedValueOnce(
-        new Response("sensitive upstream error", { status: 403 })
-      );
+      .mockResolvedValueOnce(Response.json({ choices: [] }));
     const relay = createChatRelay({
       fetch: fetcher,
       getToken: async () => OIDC,
       intakeToken: () => OWNER_TOKEN,
     });
-    const response = await relay(request());
-    expect(response.status).toBe(502);
-    expect(await response.text()).not.toContain("sensitive");
+    expect((await relay(request({ ...payload, messages }))).status).toBe(200);
+    const forwarded = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body));
+    expect(forwarded.messages).toEqual(messages);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 

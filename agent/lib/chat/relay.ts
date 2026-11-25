@@ -103,7 +103,8 @@ async function gatewayResponse(upstream: Response, stream?: boolean) {
     await upstream.body?.cancel();
     return failure(
       `GATEWAY_HTTP_${upstream.status}`,
-      upstream.status === 429 ? 429 : 502
+      // Preserve deterministic client failures so SDKs do not retry them as 5xx.
+      upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502
     );
   }
   if (upstream.body === null) {
