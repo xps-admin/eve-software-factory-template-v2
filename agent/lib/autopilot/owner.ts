@@ -9,6 +9,7 @@ import {
   ownerRequestSchema,
 } from "../../../scripts/autopilot/desktop-contract.js";
 import { isAutonomous, isSummaryOnly, isTrusted } from "../trust.js";
+import { ownerRequestMatchesCaller } from "./owner-intake.js";
 
 export const ownerCallerAllowed = (auth: SessionAuthContext | null) =>
   !isSummaryOnly(auth) && (isAutonomous(auth) || isTrusted(auth));
@@ -29,7 +30,7 @@ export const callOwnerExecutor = (
   options?: DispatchOptions
 ): Promise<OwnerResult> => {
   const request = ownerRequestSchema.parse(input);
-  if (!ownerCallerAllowed(auth)) {
+  if (!(ownerCallerAllowed(auth) && ownerRequestMatchesCaller(request, auth))) {
     return Promise.resolve(
       blockedOwnerResult(request, "OWNER_EXECUTOR_CALLER_DENIED")
     );

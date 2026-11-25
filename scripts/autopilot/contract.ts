@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { safeScopePath } from "./paths.ts";
 
 export const SOURCE_REPOSITORY = "xps-admin/eve-software-factory-template-v2";
 export const WORK_REPOSITORY = "xps-admin/eve-software-factory-template";
@@ -55,12 +56,23 @@ export const missionSchema = z
     baseBranch: z.literal("main"),
     baseSha: z.string().regex(SHA),
     deadline: z.string().datetime(),
+    issueBodyHash: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+    issueUpdatedAt: z.string().datetime().optional(),
     ledgerIssue: z.number().int().positive(),
+    ledgerRepository: z.literal(WORK_REPOSITORY).optional(),
     missionId: z.string().regex(MISSION_ID),
     objective: z.string().trim().min(20).max(12_000),
     projectItemId: z.string().regex(ITEM_ID),
     repository: z.literal(WORK_REPOSITORY),
     schemaVersion: z.literal(1),
+    scopePaths: z
+      .array(z.string().refine(safeScopePath))
+      .min(1)
+      .max(16)
+      .optional(),
   })
   .strict();
 
@@ -95,7 +107,7 @@ export const hash = (value: string) =>
 export const requestHash = (mission: Mission) => hash(JSON.stringify(mission));
 export const branchFor = (mission: Mission) => `factory/${mission.missionId}`;
 export const ledgerUrl = (mission: Mission) =>
-  `https://github.com/${SOURCE_REPOSITORY}/issues/${mission.ledgerIssue}`;
+  `https://github.com/${mission.ledgerRepository ?? SOURCE_REPOSITORY}/issues/${mission.ledgerIssue}`;
 
 export const assertFresh = (
   binding: Binding,
@@ -146,6 +158,9 @@ export const cloudArguments = (binding: Binding, mission: Mission) => [
     "<objective>",
     mission.objective,
     "</objective>",
+    ...(mission.scopePaths
+      ? [`Allowed paths: ${mission.scopePaths.join(", ")}`]
+      : []),
     "Acceptance:",
     ...mission.acceptance.map((criterion) => `- ${criterion}`),
   ].join("\n"),

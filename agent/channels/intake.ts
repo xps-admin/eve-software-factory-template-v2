@@ -19,6 +19,11 @@ import {
   turns,
 } from "eve/events";
 import {
+  ownerTicketBlocker,
+  ownerTicketTask,
+  stampOwnerExecution,
+} from "../lib/autopilot/owner-intake.js";
+import {
   type IntakeState,
   interactionOpenedCallback,
   postCallback,
@@ -27,6 +32,7 @@ import {
 } from "../lib/intake/callbacks.js";
 import {
   allowedCallback,
+  executionTicketId,
   MAX_TICKET_BYTES,
   publicError,
   readLimitedText,
@@ -34,7 +40,6 @@ import {
   secretMatches,
   TICKET_ID_PATTERN,
   ticketAddress,
-  ticketIdFor,
   ticketSchema,
 } from "../lib/intake/ticket.js";
 import { autonomousForTicket } from "../lib/trust.js";
@@ -109,7 +114,7 @@ const replyText = (view: SessionView, turnId: string): string | null => {
  * - The session runs under the constructed unattended principal
  *   (`autonomousForTicket`), built from the verified caller and a
  *   server-made ticket id. The request body is validated against a strict
- *   schema and never reaches the principal, so a ticket cannot choose who its
+ *   schema. Its closed execution selector is routing data only; it never changes identity, trust or thread scope. A ticket cannot choose who its
  *   run acts as, and the approval policies hold it to what an unattended
  *   run with no thread may do: read, label, close or reopen an issue, and
  *   open a draft pull request.
@@ -181,6 +186,10 @@ export default defineChannel<IntakeState, { state: IntakeState }>({
         );
       }
       const ticket = parsed.data;
+      const ownerBlocker = ownerTicketBlocker(ticket.execution, process.env);
+      if (ownerBlocker) {
+        return json({ code: ownerBlocker, ok: false }, 503);
+      }
       const callbackUrl = allowedCallback(
         ticket.callbackUrl,
         process.env.FACTORY_INTAKE_CALLBACK_HOSTS
@@ -194,7 +203,7 @@ export default defineChannel<IntakeState, { state: IntakeState }>({
         return json({ code: "callback_not_configured", ok: false }, 400);
       }
 
-      const ticketId = ticketIdFor(caller.principalId, ticket.externalId);
+      const ticketId = executionTicketId(caller.principalId, ticket);
       const address = ticketAddress(ticketId, caller.principalId);
 
       // Same caller and externalId always map to the same address, so a
@@ -208,8 +217,13 @@ export default defineChannel<IntakeState, { state: IntakeState }>({
       }
 
       const delivery = await from(address).send(renderTicket(ticket), {
-        auth: autonomousForTicket(ticketId, caller.principalId),
-        context: [INTAKE_TASK],
+        auth: stampOwnerExecution(
+          autonomousForTicket(ticketId, caller.principalId),
+          ticket.execution
+        ),
+        context: [
+          ticket.execution ? ownerTicketTask(ticket.execution) : INTAKE_TASK,
+        ],
         idempotencyKey: `intake:${ticketId}`,
         state: { callbackUrl, ticketId },
         title: ticket.title,

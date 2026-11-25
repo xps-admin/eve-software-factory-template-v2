@@ -18,8 +18,8 @@ const itemSchema = z.object({
       content: z.object({
         number: z.number().int().positive(),
         repository: z.object({
-          isPrivate: z.literal(true),
-          nameWithOwner: z.literal(SOURCE_REPOSITORY),
+          isPrivate: z.boolean(),
+          nameWithOwner: z.enum([SOURCE_REPOSITORY, WORK_REPOSITORY]),
         }),
         state: z.enum(["OPEN", "CLOSED"]),
       }),
@@ -50,7 +50,11 @@ export const readItem = (mission: Mission) => {
   ).data.node;
   if (
     item.id !== mission.projectItemId ||
-    item.content.number !== mission.ledgerIssue
+    item.content.number !== mission.ledgerIssue ||
+    item.content.repository.nameWithOwner !==
+      (mission.ledgerRepository ?? SOURCE_REPOSITORY) ||
+    item.content.repository.isPrivate !==
+      (mission.ledgerRepository !== WORK_REPOSITORY)
   ) {
     throw new Error("LEDGER_ITEM_NOT_BOUND_TO_MISSION");
   }

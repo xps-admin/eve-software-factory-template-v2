@@ -8,6 +8,7 @@ import {
   receiptSchema,
   requestHash,
   reviewState,
+  WORK_REPOSITORY,
 } from "./contract.ts";
 import { readItem, readPullRequestEvidence, syncFields } from "./github.ts";
 import { externalPath, readJson, run } from "./io.ts";
@@ -31,6 +32,9 @@ try {
   }
   const binding = readJson(externalPath(values.binding), bindingSchema);
   const mission = readJson(values.mission, missionSchema);
+  if (mission.ledgerRepository === WORK_REPOSITORY) {
+    throw new Error("CANONICAL_MISSION_REQUIRES_COMPLETION_SETTLEMENT");
+  }
   const state = externalPath(values.state, true);
   const receipt = readJson(
     join(state, `${mission.missionId}.json`),

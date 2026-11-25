@@ -1,21 +1,23 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { decodeAttestation } from "./completion.ts";
 import { bindingSchema, missionSchema, requestHash } from "./contract.ts";
 import {
   blockedOwnerResult,
   OWNER_CHECKOUT,
   OWNER_NODE,
   OWNER_STATE,
-  type OwnerRequest,
+  type OwnerInternalRequest as OwnerRequest,
   type OwnerResult,
-  ownerRequestSchema,
+  ownerInternalRequestSchema as ownerRequestSchema,
   ownerResultSchema,
   ownerSummarySchema,
   RESULT_MARKER,
 } from "./desktop-contract.ts";
+import { canonicalMissionPath } from "./enrollment.ts";
 import { externalPath, readJson, repositoryRoot } from "./io.ts";
 
 const SAFE_ERROR = /^[A-Z][A-Z0-9_]{0,119}$/;
@@ -24,7 +26,10 @@ const bindingPath = join(OWNER_STATE, "binding.json");
 const missionPath = join(OWNER_STATE, "mission.json");
 const receiptsPath = join(OWNER_STATE, "receipts");
 
-export const ownerWorkerInvocation = (request: OwnerRequest) => {
+export const ownerWorkerInvocation = (
+  request: OwnerRequest,
+  enrolledPath = missionPath
+) => {
   if (request.operation === "doctor") {
     return { args: ["doctor"], script: "worker.ts" };
   }
@@ -32,10 +37,53 @@ export const ownerWorkerInvocation = (request: OwnerRequest) => {
     "--binding",
     bindingPath,
     "--mission",
-    missionPath,
+    enrolledPath,
     "--state",
     receiptsPath,
   ];
+  if (
+    [
+      "enroll",
+      "brief",
+      "observe",
+      "stage",
+      "verify",
+      "attest",
+      "publish",
+      "settle",
+      "reconcile",
+    ].includes(request.operation)
+  ) {
+    const completionArgs = [
+      "--binding",
+      bindingPath,
+      "--state",
+      receiptsPath,
+      "--operation",
+      request.operation,
+    ];
+    if ("missionId" in request) {
+      completionArgs.push(
+        "--mission-id",
+        request.missionId,
+        "--mission",
+        enrolledPath
+      );
+    }
+    if (request.operation === "enroll") {
+      completionArgs.push("--issue", String(request.issueNumber));
+    }
+    if (request.operation === "reconcile") {
+      completionArgs.push("--phase", request.phase);
+    }
+    if (request.operation === "attest") {
+      completionArgs.push(
+        "--attestation",
+        Buffer.from(JSON.stringify(request.attestation)).toString("base64")
+      );
+    }
+    return { args: completionArgs, script: "completion.ts" };
+  }
   if (request.operation === "sync") {
     if (request.pullRequest !== undefined) {
       args.push("--pr", String(request.pullRequest));
@@ -60,9 +108,8 @@ const assertCheckout = () => {
   }
 };
 
-const assertPrivateState = () => {
+const assertPrivateState = (paths: readonly string[]) => {
   // No input, environment value, or model text reaches this PowerShell script.
-  const paths = [OWNER_STATE, bindingPath, missionPath, receiptsPath];
   const script = [
     "$ErrorActionPreference = 'Stop'",
     "$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
@@ -95,6 +142,7 @@ const assertPrivateState = () => {
 
 interface EnrolledMission {
   missionId: string;
+  path?: string;
   projectItemId: string;
   requestHash: string;
 }
@@ -108,27 +156,54 @@ const assertEnrolledMission = (
   if (!existsSync(bindingPath)) {
     throw new Error("CODEX_ENVIRONMENT_UNVERIFIED");
   }
-  if (!(existsSync(missionPath) && existsSync(receiptsPath))) {
-    throw new Error("OWNER_MISSION_ENROLLMENT_REQUIRED");
+  assertPrivateState([OWNER_STATE, bindingPath]);
+  if (!existsSync(receiptsPath)) {
+    mkdirSync(receiptsPath, { mode: 0o700 });
   }
+  readJson(bindingPath, bindingSchema);
   for (const [path, directory] of [
     [OWNER_STATE, true],
     [bindingPath, false],
-    [missionPath, false],
     [receiptsPath, true],
   ] as const) {
     if (externalPath(path, directory).toLowerCase() !== path.toLowerCase()) {
       throw new Error("OWNER_STATE_LOCATION_UNVERIFIED");
     }
   }
-  assertPrivateState();
-  readJson(bindingPath, bindingSchema);
-  const mission = readJson(missionPath, missionSchema);
+  if (request.operation === "enroll") {
+    assertPrivateState([receiptsPath]);
+    return null;
+  }
+  const canonical = canonicalMissionPath(receiptsPath, request.missionId);
+  if (request.missionId.startsWith("eve-issue-") && !existsSync(canonical)) {
+    throw new Error("CANONICAL_MISSION_REQUIRED");
+  }
+  const selected = existsSync(canonical) ? canonical : missionPath;
+  if (!existsSync(selected)) {
+    throw new Error("OWNER_MISSION_ENROLLMENT_REQUIRED");
+  }
+  if (externalPath(selected).toLowerCase() !== selected.toLowerCase()) {
+    throw new Error("OWNER_STATE_LOCATION_UNVERIFIED");
+  }
+  if (
+    selected === canonical &&
+    externalPath(join(receiptsPath, "missions"), true).toLowerCase() !==
+      join(receiptsPath, "missions").toLowerCase()
+  ) {
+    throw new Error("OWNER_STATE_LOCATION_UNVERIFIED");
+  }
+  assertPrivateState([
+    receiptsPath,
+    selected,
+    ...(selected === canonical ? [join(receiptsPath, "missions")] : []),
+  ]);
+  const mission = readJson(selected, missionSchema);
   if (mission.missionId !== request.missionId) {
     throw new Error("OWNER_MISSION_BINDING_MISMATCH");
   }
   return {
     missionId: mission.missionId,
+    path: selected,
     projectItemId: mission.projectItemId,
     requestHash: requestHash(mission),
   };
@@ -231,6 +306,7 @@ const readWorkerReceipt = (
   const summary = ownerSummarySchema.parse(payload);
   if (
     summary.missionId &&
+    request.operation !== "enroll" &&
     (!("missionId" in request) || summary.missionId !== request.missionId)
   ) {
     throw new Error("OWNER_MISSION_BINDING_MISMATCH");
@@ -261,6 +337,7 @@ const readWorkerReceipt = (
         ? "CODEX_ENVIRONMENT_UNVERIFIED"
         : "OWNER_WORKER_RECEIPT_OBSERVED"
     ),
+    ...(request.operation === "enroll" ? { missionId: summary.missionId } : {}),
     status: "observed",
     summary: bindWorkerSummary(payload, summary, request, enrolled),
   });
@@ -284,13 +361,14 @@ export const runOwnerController = (
     const enrolled = deps.assertEnrolledMission(request);
     if (
       request.operation !== "doctor" &&
+      request.operation !== "enroll" &&
       (!enrolled || enrolled.missionId !== request.missionId)
     ) {
       throw new Error("OWNER_MISSION_BINDING_MISMATCH");
     }
     workerStarted = true;
     return readWorkerReceipt(
-      deps.run(ownerWorkerInvocation(request)),
+      deps.run(ownerWorkerInvocation(request, enrolled?.path)),
       request,
       enrolled
     );
@@ -311,8 +389,11 @@ if (
     const { values, positionals } = parseArgs({
       allowPositionals: true,
       options: {
+        attestation: { type: "string" },
+        issue: { type: "string" },
         mission: { type: "string" },
         operation: { type: "string" },
+        phase: { type: "string" },
         pr: { type: "string" },
       },
       strict: true,
@@ -322,6 +403,11 @@ if (
     }
     const request = ownerRequestSchema.parse({
       operation: values.operation,
+      ...(values.issue ? { issueNumber: Number(values.issue) } : {}),
+      ...(values.phase ? { phase: values.phase } : {}),
+      ...(values.attestation
+        ? { attestation: decodeAttestation(values.attestation) }
+        : {}),
       ...(values.mission ? { missionId: values.mission } : {}),
       ...(values.pr ? { pullRequest: Number(values.pr) } : {}),
     });

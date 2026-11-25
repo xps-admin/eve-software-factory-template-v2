@@ -11,9 +11,13 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { z } from "zod";
+import {
+  assertWindowsCodexInstallation,
+  windowsCodexInvocation,
+} from "./codex-launch.ts";
 
 export const repositoryRoot = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -66,12 +70,16 @@ export const externalPath = (path: string, directory = false) => {
   return canonical;
 };
 
-export const readJson = <T>(path: string, schema: z.ZodType<T>): T => {
+export const readJson = <T>(
+  path: string,
+  schema: z.ZodType<T>,
+  maxBytes = MAX_FILE_BYTES
+): T => {
   const metadata = lstatSync(path);
   if (
     metadata.isSymbolicLink() ||
     !metadata.isFile() ||
-    metadata.size > MAX_FILE_BYTES
+    metadata.size > maxBytes
   ) {
     throw new Error("JSON_FILE_UNSAFE_OR_TOO_LARGE");
   }
@@ -108,6 +116,7 @@ export const run = (
     env?: NodeJS.ProcessEnv;
     cwd?: string;
     includeStderr?: boolean;
+    preserveOutput?: boolean;
   } = {}
 ) => {
   const result = spawnSync(program, [...args], {
@@ -125,9 +134,10 @@ export const run = (
       `COMMAND_FAILED_${program.replaceAll(/[^A-Za-z0-9]/g, "_").toUpperCase()}`
     );
   }
-  return (
-    options.includeStderr ? `${result.stdout}\n${result.stderr}` : result.stdout
-  ).trim();
+  const output = options.includeStderr
+    ? `${result.stdout}\n${result.stderr}`
+    : result.stdout;
+  return options.preserveOutput ? output : output.trim();
 };
 
 export const ghJson = (endpoint: string, body?: object): unknown => {
@@ -157,6 +167,10 @@ export const assertCloudArgs = (args: readonly string[]) => {
     (args.length === 1 && args[0] === "--version") ||
     (args.length === 2 && args[0] === "login" && args[1] === "status") ||
     (args.length === 5 && args.join(" ") === "cloud list --json --limit 20") ||
+    (args.length === 7 &&
+      args.slice(0, 5).join(" ") === "cloud list --json --limit 20" &&
+      args[5] === "--env" &&
+      TASK_ID.test(args[6])) ||
     (args.length === 3 &&
       args[0] === "cloud" &&
       args[1] === "status" &&
@@ -186,24 +200,22 @@ export const assertCloudArgs = (args: readonly string[]) => {
 
 export const runCodex = (args: readonly string[]) => {
   assertCloudArgs(args);
+  const patchOutput = args[0] === "cloud" && args[1] === "diff";
+  const outputOptions = {
+    includeStderr: !patchOutput,
+    preserveOutput: patchOutput,
+  };
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([key]) =>
       CODEX_ENV_KEYS.has(key.toUpperCase())
     )
   );
   if (process.platform === "win32") {
-    return run(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-File",
-        join(repositoryRoot, "scripts/autopilot/invoke-codex.ps1"),
-      ],
-      { env, includeStderr: true, input: JSON.stringify(args) }
-    );
+    assertWindowsCodexInstallation();
+    const invocation = windowsCodexInvocation(args);
+    return run(invocation.program, invocation.args, { env, ...outputOptions });
   }
-  return run("codex", args, { env, includeStderr: true });
+  return run("codex", args, { env, ...outputOptions });
 };
 
 export const writePrivateText = (path: string, value: string) => {

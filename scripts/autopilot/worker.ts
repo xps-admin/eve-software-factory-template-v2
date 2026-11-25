@@ -15,19 +15,20 @@ import {
   type Receipt,
   receiptSchema,
   requestHash,
-  SOURCE_REPOSITORY,
   submittedTask,
 } from "./contract.ts";
-import { assertBase, assertOwner, readItem } from "./github.ts";
+import { assertLegacyOrCanonicalReady } from "./enrollment.ts";
+import { assertOwner } from "./github.ts";
+import { assertExecutorIdentity as identity } from "./identity.ts";
 import {
   atomicJson,
   exclusiveJson,
   externalPath,
   readJson,
-  run,
   runCodex,
   writePrivateText,
 } from "./io.ts";
+import { withStateLock } from "./state-lock.ts";
 
 const EXPECTED_VERSION = `codex-cli ${CODEX_VERSION}`;
 const SAFE_ERROR = /^[A-Z0-9_]+$/;
@@ -39,31 +40,6 @@ export const errorCode = (error: unknown) =>
 
 const emit = (value: unknown) =>
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
-
-const identity = (binding: Binding) => {
-  if (
-    run("git", ["rev-parse", "HEAD"]) !== binding.executorSha ||
-    run("git", ["status", "--porcelain", "--", "scripts/autopilot"]) !== ""
-  ) {
-    throw new Error("EXECUTOR_REVISION_UNVERIFIED_OR_DIRTY");
-  }
-  const remote = run("git", ["remote", "get-url", "origin"]);
-  if (
-    ![
-      `https://github.com/${SOURCE_REPOSITORY}.git`,
-      `https://github.com/${SOURCE_REPOSITORY}`,
-      `git@github.com:${SOURCE_REPOSITORY}.git`,
-    ].includes(remote)
-  ) {
-    throw new Error("EXECUTOR_REPOSITORY_UNVERIFIED");
-  }
-  if (runCodex(["--version"]) !== EXPECTED_VERSION) {
-    throw new Error("CODEX_VERSION_REQUIRES_REVALIDATION");
-  }
-  if (!runCodex(["login", "status"]).includes("Logged in using ChatGPT")) {
-    throw new Error("CODEX_CHATGPT_AUTH_REQUIRED");
-  }
-};
 
 const doctor = () => {
   const checks: Record<string, unknown> = {
@@ -137,11 +113,7 @@ const submit = (
   assertFresh(binding, mission);
   identity(binding);
   assertOwner();
-  assertBase(mission);
-  const item = readItem(mission);
-  if (item.content.state !== "OPEN" || item.status?.name !== "Ready") {
-    throw new Error("LEDGER_ITEM_MUST_BE_OPEN_AND_READY");
-  }
+  assertLegacyOrCanonicalReady(mission);
   if (!execute) {
     emit({
       attempts: 1,
@@ -263,11 +235,13 @@ try {
     const binding = readJson(externalPath(values.binding), bindingSchema);
     const mission = readJson(values.mission, missionSchema);
     const state = externalPath(values.state, true);
-    if (mode === "submit") {
-      submit(binding, mission, state, values.execute);
-    } else {
-      observe(mode as "status" | "diff", binding, mission, state);
-    }
+    withStateLock(state, () => {
+      if (mode === "submit") {
+        submit(binding, mission, state, values.execute);
+      } else {
+        observe(mode as "status" | "diff", binding, mission, state);
+      }
+    });
   }
 } catch (error) {
   emit({ dispatchedAgain: false, error: errorCode(error), ok: false });

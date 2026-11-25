@@ -14,11 +14,13 @@ const ownerCodex = defineTool({
   approval: ownerExecutorPolicy,
   availableInSubagents: false,
   description:
-    "Run a bounded owner Codex Cloud operation for an already enrolled mission: " +
-    "check readiness, plan, submit once, observe status or diff, or synchronize " +
-    "verified pull request evidence to its ledger. A submission receipt does not " +
-    "prove completion. The mission and environment must already be approved; " +
-    "this tool cannot create or change them.",
+    "Inspect or recover the bounded owner Codex Cloud lane. Enroll an authorized " +
+    "Ready issue from the fixed public target, then use the immutable mission. " +
+    "The existing run_implementer workflow owns submission, observation, staging, " +
+    "actual CI, independent review, draft publication and settlement. This tool " +
+    "cannot create an environment, attest a review, merge, deploy, change scope " +
+    "or override a caller-bound issue. Disabled or unverified Codex requests " +
+    "must remain blocked without a Beam fallback; a task receipt is not completion.",
   execute(input, ctx) {
     return callOwnerExecutor(input, ctx.session.auth.current, {
       signal: ctx.abortSignal,

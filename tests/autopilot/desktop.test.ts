@@ -20,6 +20,7 @@ import {
   OWNER_CHECKOUT,
   OWNER_DEVICE_ID,
   OWNER_NODE,
+  type OwnerInternalRequest,
   type OwnerRequest,
   type OwnerResult,
   ownerCommand,
@@ -81,7 +82,7 @@ const controllerDependencies = (
   overrides: Partial<OwnerControllerDependencies> = {}
 ): OwnerControllerDependencies => ({
   assertCheckout: vi.fn(),
-  assertEnrolledMission: vi.fn((input: OwnerRequest) =>
+  assertEnrolledMission: vi.fn((input: OwnerInternalRequest) =>
     input.operation === "doctor" ? null : enrolledMission
   ),
   platform: "win32",

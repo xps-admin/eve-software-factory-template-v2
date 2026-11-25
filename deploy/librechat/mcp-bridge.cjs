@@ -5,6 +5,12 @@ const roster = require("./agents.json");
 const SAFE_ERROR = /^[A-Z0-9_]+$/;
 const TICKET_ID = /^[A-Za-z0-9_-]{1,200}$/;
 const LINE_BREAK = /[\r\n]/;
+const OWNER_BLOCKERS = new Set([
+  "OWNER_IMPLEMENTER_BACKEND_NOT_SELECTED",
+  "OWNER_EXECUTOR_DISABLED",
+  "OWNER_EXECUTOR_CONFIGURATION_INVALID",
+  "OWNER_DESKTOP_CONNECTOR_NOT_CONFIGURED",
+]);
 const definitions = [
   {
     annotations: {
@@ -14,11 +20,24 @@ const definitions = [
       readOnlyHint: false,
     },
     description:
-      "Foreman only: submit an explicitly authorized engineering objective to the existing EVE factory. Reuse the same requestKey when retrying. Acceptance is queued work, not completed execution.",
+      "Foreman only: submit an explicitly authorized engineering objective to the existing EVE factory. For an explicit Codex Cloud request, set execution to {backend:owner-codex, issueNumber:the authorized Ready target issue}; never omit that selector or substitute native Beam. Reuse the same requestKey when retrying. Disabled/unverified owner execution must be reported as blocked. Acceptance is queued work, not completed execution.",
     inputSchema: {
       additionalProperties: false,
       properties: {
         body: { maxLength: 20_000, minLength: 1, type: "string" },
+        execution: {
+          additionalProperties: false,
+          properties: {
+            backend: { const: "owner-codex", type: "string" },
+            issueNumber: {
+              maximum: 2_147_483_647,
+              minimum: 1,
+              type: "integer",
+            },
+          },
+          required: ["backend", "issueNumber"],
+          type: "object",
+        },
         requestKey: { maxLength: 128, minLength: 8, type: "string" },
         title: { maxLength: 240, minLength: 1, type: "string" },
       },
@@ -75,6 +94,41 @@ function authorize(env) {
     throw new Error("CHAT_OWNER_REQUIRED");
   }
 }
+function validatedExecution(value) {
+  if (value === undefined) {
+    return;
+  }
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).length !== 2 ||
+    value.backend !== "owner-codex" ||
+    !Number.isSafeInteger(value.issueNumber) ||
+    value.issueNumber < 1 ||
+    value.issueNumber > 2_147_483_647 ||
+    Object.keys(value).some((key) => !["backend", "issueNumber"].includes(key))
+  ) {
+    throw new Error("INVALID_OWNER_EXECUTION");
+  }
+  return { backend: "owner-codex", issueNumber: value.issueNumber };
+}
+async function factoryHttpError(response) {
+  let code;
+  if (typeof response.text === "function") {
+    const errorText = await response.text();
+    if (errorText.length <= 4096) {
+      try {
+        ({ code } = JSON.parse(errorText));
+      } catch {
+        /* Unknown response remains a generic HTTP error. */
+      }
+    }
+  }
+  return new Error(
+    OWNER_BLOCKERS.has(code) ? code : `FACTORY_HTTP_${response.status}`
+  );
+}
 async function callTool(name, args, env = process.env, fetcher = fetch) {
   authorize(env);
   if (name === "eve_registry") {
@@ -122,6 +176,7 @@ async function callTool(name, args, env = process.env, fetcher = fetch) {
     path = `/intake/v1/tickets/${encodeURIComponent(args.ticketId)}`;
     options = { method: "GET" };
   } else if (name === "eve_submit_ticket") {
+    const execution = validatedExecution(args.execution);
     if (
       typeof args.title !== "string" ||
       args.title.trim().length < 1 ||
@@ -134,7 +189,7 @@ async function callTool(name, args, env = process.env, fetcher = fetch) {
       args.requestKey.length < 8 ||
       args.requestKey.length > 128 ||
       Object.keys(args).some(
-        (key) => !["title", "body", "requestKey"].includes(key)
+        (key) => !["title", "body", "requestKey", "execution"].includes(key)
       )
     ) {
       throw new Error("INVALID_TICKET_INPUT");
@@ -147,6 +202,7 @@ async function callTool(name, args, env = process.env, fetcher = fetch) {
     options = {
       body: JSON.stringify({
         body: args.body,
+        ...(execution ? { execution } : {}),
         externalId: `librechat:${identity}`,
         title: args.title,
       }),
@@ -162,7 +218,7 @@ async function callTool(name, args, env = process.env, fetcher = fetch) {
     signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) {
-    throw new Error(`FACTORY_HTTP_${response.status}`);
+    throw await factoryHttpError(response);
   }
   const text = await response.text();
   if (text.length > 1024 * 1024) {

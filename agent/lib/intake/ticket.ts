@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { ownerExecutionSchema } from "../autopilot/owner-intake.js";
 
 /**
  * The intake API's ticket contract and the pure helpers around it.
@@ -48,6 +49,7 @@ export const ticketSchema = z.strictObject({
     .url({ protocol: /^https$/ })
     .max(2048)
     .optional(),
+  execution: ownerExecutionSchema.optional(),
   externalId: singleLine(200).optional(),
   labels: z.array(singleLine(50)).max(20).optional(),
   priority: z.enum(TICKET_PRIORITIES).optional(),
@@ -111,6 +113,14 @@ export const ticketIdFor = (
  * address, anyone holding a different valid credential who could guess a
  * support system's ticket number could read that ticket's status and result.
  */
+export const executionTicketId = (callerId: string, ticket: Ticket) =>
+  ticketIdFor(
+    ticket.execution
+      ? JSON.stringify([callerId, "owner-codex", ticket.execution.issueNumber])
+      : callerId,
+    ticket.externalId
+  );
+
 export const ticketAddress = (ticketId: string, callerId: string): string =>
   `ticket:${sha256(callerId).toString("hex").slice(0, 16)}:${ticketId}`;
 
@@ -125,6 +135,8 @@ export const ticketAddress = (ticketId: string, callerId: string): string =>
 export const renderTicket = (ticket: Ticket): string => {
   const meta = [
     ticket.source && `Source: ${ticket.source}`,
+    ticket.execution &&
+      `Requested execution: owner-codex; target issue ${ticket.execution.issueNumber}`,
     ticket.externalId && `External id: ${ticket.externalId}`,
     ticket.requester && `Requester (unverified): ${ticket.requester}`,
     ticket.priority && `Submitter's priority: ${ticket.priority}`,

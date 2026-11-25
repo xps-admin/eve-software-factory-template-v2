@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  completionRequestSchemas,
+  completionSummarySchema,
+  internalReviewRequestSchema,
+} from "./completion-contract.ts";
 
 export const DESKTOP_ENDPOINT = "https://mcp.desktopcommander.app/mcp";
 export const DESKTOP_CONNECTOR =
@@ -26,6 +31,7 @@ const TASK_URL = /^https:\/\/chatgpt\.com\/codex\/tasks\/[A-Za-z0-9_-]{8,128}$/;
 
 export const ownerRequestSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("doctor") }).strict(),
+  ...completionRequestSchemas,
   ...(["plan", "submit", "status", "diff"] as const).map((operation) =>
     z
       .object({
@@ -43,10 +49,16 @@ export const ownerRequestSchema = z.discriminatedUnion("operation", [
     .strict(),
 ]);
 export type OwnerRequest = z.infer<typeof ownerRequestSchema>;
+export const ownerInternalRequestSchema = z.union([
+  ownerRequestSchema,
+  internalReviewRequestSchema,
+]);
+export type OwnerInternalRequest = z.infer<typeof ownerInternalRequestSchema>;
 
 export const ownerSummarySchema = z.object({
   attempts: z.number().int().min(0).max(1).optional(),
   chatgptAuthenticated: z.boolean().optional(),
+  completion: completionSummarySchema.optional(),
   confirmed: z.boolean().optional(),
   deadlineCancelsRemoteTask: z.boolean().optional(),
   dispatchReady: z.boolean().optional(),
@@ -72,7 +84,9 @@ export const ownerSummarySchema = z.object({
   visibleTaskCount: z.number().int().min(0).max(20).optional(),
 });
 
-const OBSERVED_KEYS: Record<OwnerRequest["operation"], ReadonlySet<string>> = {
+const OBSERVED_KEYS: Partial<
+  Record<OwnerInternalRequest["operation"], ReadonlySet<string>>
+> = {
   diff: new Set([
     "missionId",
     "requestHash",
@@ -96,6 +110,13 @@ const OBSERVED_KEYS: Record<OwnerRequest["operation"], ReadonlySet<string>> = {
     "attempts",
     "merges",
     "deadlineCancelsRemoteTask",
+  ]),
+  reconcile: new Set([
+    "missionId",
+    "requestHash",
+    "completion",
+    "phase",
+    "taskUrl",
   ]),
   status: new Set([
     "missionId",
@@ -124,28 +145,115 @@ const OBSERVED_KEYS: Record<OwnerRequest["operation"], ReadonlySet<string>> = {
   ]),
 };
 
-const hasObservedEvidence = (result: {
-  operation: OwnerRequest["operation"];
-  missionId?: string;
-  summary?: z.infer<typeof ownerSummarySchema>;
-}) => {
-  const { summary } = result;
+type Completion = z.infer<typeof completionSummarySchema>;
+const completionEvidence: Partial<
+  Record<OwnerInternalRequest["operation"], (value: Completion) => boolean>
+> = {
+  attest: (value) =>
+    value.phase === "reviewed" && !!value.stage && !!value.verdict,
+  brief: (value) =>
+    value.phase === "enrolled" &&
+    !!value.objective &&
+    !!value.acceptance?.length &&
+    !!value.scopePaths?.length,
+  enroll: (value) =>
+    value.phase === "enrolled" &&
+    !!value.objective &&
+    !!value.acceptance?.length &&
+    !!value.scopePaths?.length,
+  observe: (value) => value.phase === "cloud" && !!value.cloudStatus,
+  publish: (value) =>
+    value.phase === "published" &&
+    !!value.stage &&
+    !!value.publication &&
+    value.verdict === "approve",
+  reconcile: (value) =>
+    value.phase === "staging" ||
+    (value.phase === "staged" && !!value.stage) ||
+    (value.phase === "published" && !!value.publication),
+  settle: (value) =>
+    value.phase === "settled" &&
+    value.leaseReleased === true &&
+    !!value.boardStatus,
+  stage: (value) =>
+    value.phase === "staging" || (value.phase === "staged" && !!value.stage),
+  verify: (value) =>
+    value.phase === "validated" &&
+    !!value.stage &&
+    !!value.ciStatus &&
+    typeof value.reviewRecorded === "boolean",
+};
+type Summary = z.infer<typeof ownerSummarySchema>;
+const legacyEvidence: Partial<
+  Record<OwnerInternalRequest["operation"], (value: Summary) => boolean>
+> = {
+  diff: (value) =>
+    value.phase === "submitted" &&
+    !!value.taskUrl &&
+    value.observation === "diff" &&
+    !!value.sha256,
+  doctor: (value) =>
+    typeof value.versionMatches === "boolean" &&
+    typeof value.chatgptAuthenticated === "boolean" &&
+    value.visibleTaskCount !== undefined &&
+    value.environmentVerified === false &&
+    value.dispatchReady === false,
+  plan: (value) =>
+    value.mode === "plan" &&
+    value.gatesPassed === true &&
+    value.attempts === 1 &&
+    value.merges === false &&
+    value.deadlineCancelsRemoteTask === false,
+  reconcile: (value) => value.phase === "submitted" && !!value.taskUrl,
+  status: (value) =>
+    value.phase === "submitted" &&
+    !!value.taskUrl &&
+    value.observation === "status" &&
+    !!value.sha256,
+  submit: (value) => value.phase === "submitted" && !!value.taskUrl,
+  sync: (value) =>
+    value.mode === "write" &&
+    value.confirmed === true &&
+    value.leaseReleased === false &&
+    value.status !== undefined &&
+    typeof value.unchanged === "boolean",
+};
+const completionBound = (
+  completion: Completion,
+  missionId: string,
+  request: string
+) => {
+  const { stage, publication } = completion;
   if (
-    !summary ||
-    Object.keys(summary).some(
-      (key) => !OBSERVED_KEYS[result.operation].has(key)
-    )
+    stage &&
+    (stage.missionId !== missionId ||
+      stage.requestHash !== request ||
+      stage.executorSha !== completion.executorSha ||
+      stage.baseSha !== completion.baseSha)
   ) {
     return false;
   }
+  return (
+    !publication ||
+    (publication.missionId === missionId &&
+      publication.requestHash === request &&
+      publication.headSha === stage?.headSha)
+  );
+};
+const hasObservedEvidence = (result: {
+  operation: OwnerInternalRequest["operation"];
+  missionId?: string;
+  summary?: Summary;
+}) => {
+  const { summary } = result;
+  const allowed =
+    OBSERVED_KEYS[result.operation] ??
+    new Set(["missionId", "requestHash", "completion"]);
+  if (!summary || Object.keys(summary).some((key) => !allowed.has(key))) {
+    return false;
+  }
   if (result.operation === "doctor") {
-    return (
-      typeof summary.versionMatches === "boolean" &&
-      typeof summary.chatgptAuthenticated === "boolean" &&
-      summary.visibleTaskCount !== undefined &&
-      summary.environmentVerified === false &&
-      summary.dispatchReady === false
-    );
+    return legacyEvidence.doctor?.(summary) ?? false;
   }
   if (
     !result.missionId ||
@@ -154,38 +262,40 @@ const hasObservedEvidence = (result: {
   ) {
     return false;
   }
-  if (result.operation === "plan") {
+  if (summary.completion) {
     return (
-      summary.mode === "plan" &&
-      summary.gatesPassed === true &&
-      summary.attempts === 1 &&
-      summary.merges === false &&
-      summary.deadlineCancelsRemoteTask === false
+      completionBound(
+        summary.completion,
+        result.missionId,
+        summary.requestHash
+      ) &&
+      (completionEvidence[result.operation]?.(summary.completion) ?? false)
     );
   }
-  if (result.operation === "sync") {
-    return (
-      summary.mode === "write" &&
-      summary.confirmed === true &&
-      summary.leaseReleased === false &&
-      summary.status !== undefined &&
-      typeof summary.unchanged === "boolean"
-    );
-  }
-  if (summary.phase !== "submitted" || !summary.taskUrl) {
-    return false;
-  }
-  return (
-    result.operation === "submit" ||
-    (summary.observation === result.operation && summary.sha256 !== undefined)
-  );
+  return legacyEvidence[result.operation]?.(summary) ?? false;
 };
 
 export const ownerResultSchema = z
   .object({
     code: z.string().regex(SAFE_CODE).optional(),
     missionId: z.string().regex(MISSION_ID_PATTERN).optional(),
-    operation: z.enum(["doctor", "plan", "submit", "status", "diff", "sync"]),
+    operation: z.enum([
+      "doctor",
+      "plan",
+      "submit",
+      "status",
+      "diff",
+      "sync",
+      "brief",
+      "enroll",
+      "observe",
+      "stage",
+      "verify",
+      "attest",
+      "publish",
+      "settle",
+      "reconcile",
+    ]),
     schemaVersion: z.literal(1),
     status: z.enum(["observed", "blocked", "pending"]),
     summary: ownerSummarySchema.optional(),
@@ -203,7 +313,7 @@ export const ownerResultSchema = z
 export type OwnerResult = z.infer<typeof ownerResultSchema>;
 
 export const blockedOwnerResult = (
-  request: OwnerRequest,
+  request: OwnerInternalRequest,
   code: string
 ): OwnerResult => ({
   code: SAFE_CODE.test(code) ? code : "OWNER_EXECUTOR_UNVERIFIED",
@@ -243,14 +353,25 @@ export const implementerBackend = (
 };
 
 /** Only closed operations and validated identifiers enter this fixed command. */
-export const ownerCommand = (input: unknown) => {
-  const request = ownerRequestSchema.parse(input);
+const buildOwnerCommand = (request: OwnerInternalRequest) => {
   const args = ["--operation", request.operation];
   if ("missionId" in request) {
     args.push("--mission", request.missionId);
   }
   if (request.operation === "sync" && request.pullRequest !== undefined) {
     args.push("--pr", String(request.pullRequest));
+  }
+  if (request.operation === "enroll") {
+    args.push("--issue", String(request.issueNumber));
+  }
+  if (request.operation === "reconcile") {
+    args.push("--phase", request.phase);
+  }
+  if (request.operation === "attest") {
+    args.push(
+      "--attestation",
+      Buffer.from(JSON.stringify(request.attestation)).toString("base64")
+    );
   }
   return [
     "$ErrorActionPreference = 'Stop'",
@@ -263,6 +384,11 @@ export const ownerCommand = (input: unknown) => {
       args.map((value) => `'${value}'`).join(" "),
   ].join("\n");
 };
+
+export const ownerCommand = (input: unknown) =>
+  buildOwnerCommand(ownerRequestSchema.parse(input));
+export const ownerReviewCommand = (input: unknown) =>
+  buildOwnerCommand(internalReviewRequestSchema.parse(input));
 
 export const desktopText = (value: unknown) => {
   const result = z
@@ -325,7 +451,7 @@ export const ownerProcessId = (text: string) => {
 /** A process exit or a Cloud submission never establishes task completion. */
 export const ownerReceipt = (
   text: string,
-  request: OwnerRequest
+  request: OwnerInternalRequest
 ): OwnerResult | null => {
   const lines = text
     .split(LINE_BREAK)
@@ -341,8 +467,11 @@ export const ownerReceipt = (
   );
   if (
     result.operation !== request.operation ||
-    result.missionId !==
-      ("missionId" in request ? request.missionId : undefined) ||
+    (request.operation === "enroll"
+      ? result.status === "observed" &&
+        result.summary?.completion?.issueNumber !== request.issueNumber
+      : result.missionId !==
+        ("missionId" in request ? request.missionId : undefined)) ||
     (result.summary?.missionId !== undefined &&
       result.summary.missionId !== result.missionId)
   ) {

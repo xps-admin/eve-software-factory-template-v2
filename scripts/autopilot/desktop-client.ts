@@ -1,3 +1,4 @@
+import { internalReviewRequestSchema } from "./completion-contract.ts";
 import {
   blockedOwnerResult,
   DESKTOP_CONNECTOR_ID,
@@ -5,6 +6,7 @@ import {
   desktopText,
   OWNER_DEVICE_ID,
   OWNER_SUBJECT_ID,
+  type OwnerInternalRequest,
   type OwnerResult,
   ownerCommand,
   ownerConfiguration,
@@ -12,6 +14,7 @@ import {
   ownerProcessId,
   ownerReceipt,
   ownerRequestSchema,
+  ownerReviewCommand,
 } from "./desktop-contract.ts";
 
 const PROCESS_FINISHED = /Process (?:completed|finished execution)/;
@@ -79,15 +82,14 @@ export const connectOwnerDesktop = async (
   };
 };
 
-export const dispatchOwnerCommand = async (
-  input: unknown,
+const dispatch = async (
+  request: OwnerInternalRequest,
   options: {
     environment?: Readonly<Record<string, string | undefined>>;
     signal?: AbortSignal;
     connect?: (signal: AbortSignal) => Promise<OwnerDesktopClient>;
   } = {}
 ): Promise<OwnerResult> => {
-  const request = ownerRequestSchema.parse(input);
   const config = ownerConfiguration(options.environment ?? process.env);
   if (!config.enabled) {
     return blockedOwnerResult(
@@ -112,7 +114,10 @@ export const dispatchOwnerCommand = async (
     commandStarted = true;
     let output = desktopText(
       await client.call("start_process", {
-        command: ownerCommand(request),
+        command:
+          request.operation === "attest"
+            ? ownerReviewCommand(request)
+            : ownerCommand(request),
         deviceId: OWNER_DEVICE_ID,
         shell: "powershell",
         timeout_ms: 3000,
@@ -168,3 +173,13 @@ export const dispatchOwnerCommand = async (
     await client?.close().catch(() => undefined);
   }
 };
+export const dispatchOwnerCommand = (
+  input: unknown,
+  options?: Parameters<typeof dispatch>[1]
+) => dispatch(ownerRequestSchema.parse(input), options);
+
+/** Not a model tool. Only the completed runtime reviewer path imports this function. */
+export const dispatchOwnerReview = (
+  input: unknown,
+  options?: Parameters<typeof dispatch>[1]
+) => dispatch(internalReviewRequestSchema.parse(input), options);

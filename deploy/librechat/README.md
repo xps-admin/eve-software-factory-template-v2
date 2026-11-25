@@ -1,6 +1,6 @@
 # EVE Factory Chat
 
-This deploys the real LibreChat application with nine named agents, native subagent delegation, a black background with white text, and authenticated tools for the existing EVE factory. LibreChat owns conversations. EVE remains the engineering controller. GitHub remains the work ledger. The active factory coding path is EVE's guarded native free-model station. An optional owner-side ChatGPT-authenticated Codex route on JARVIS remains disabled until enrollment and execution gates pass; its availability and ability to execute commands remain unverified until actual runtime receipts establish them.
+This deploys the real LibreChat application with nine named agents, native subagent delegation, a black background with white text, and authenticated tools for the existing EVE factory. LibreChat owns conversations. EVE remains the engineering controller. GitHub remains the work ledger. The active factory coding path is EVE's guarded native free-model station. The optional owner Codex Cloud lane on JARVIS remains disabled. Its earlier fixed doctor verified transport, CLI version and ChatGPT sign-in, while reporting an unverified environment and dispatch disabled. This candidate implements canonical Ready-issue enrollment through reviewed draft publication; actual Cloud execution and publication remain unverified until the required environment and live canary gates pass.
 
 ## Provenance
 
@@ -57,9 +57,13 @@ Vercel's live model catalog verified zero input and output price on 2026-11-25. 
 
 The chat specialists produce distinct model responses. Their names map to the factory responsibilities, but they do not pretend to be running EVE station processes. Codex Implementer represents the external Codex worker and reports its receipts. Guardian independently analyzes supplied evidence; release certification still requires the actual independent factory gates. Only Foreman can submit tickets through its configured tools. Submission uses a deterministic key bound to the authenticated owner and explicit request key, and preserves EVE's existing caller isolation and idempotency.
 
+For an explicitly requested Codex task, Foreman must set the optional `eve_submit_ticket` field `execution: { backend: "owner-codex", issueNumber: 3 }`, using the actual authorized target issue number. The existing intake route rejects the request before session creation while the owner route is disabled. Its server-stamped issue selection cannot be changed by the model or ticket body, and its caller/backend/issue identity cannot collide with an earlier native ticket. Explicit Codex requests never silently fall back to Beam. See [the owner lane contract and recovery guide](../../docs/autopilot.md) for canonical issue requirements, the fixed JARVIS availability requirement, deployment/source pins, draft-only publication and remaining live proof. The native agent roster is unchanged.
+
 `eve_submit_ticket` maps to `POST /intake/v1/tickets`; `eve_get_ticket` maps to `GET /intake/v1/tickets/:ticketId`. Redirects are rejected. No direct GitHub mutation, shell execution, database access, arbitrary HTTP access or independent background queue is exposed as a chat tool.
 
 ## Verification and recovery
+
+Railway redeploying a selected deployment preserves that deployment's start-command and healthcheck snapshot. After changing the runtime loader or readiness path, create a fresh deployment from the current service configuration (`serviceInstanceDeployV2` through the authenticated Railway API), then inspect that deployment's effective command and healthcheck. A successful redeploy of an older snapshot does not prove the new startup contract was used.
 
 Run `node --test deploy/librechat/policy.test.cjs` for the meaningful enforcement checks: free-model failure modes, routing override rejection, owner isolation, idempotency, authentic headers and path confinement. Verify the deployed login, disabled registration, nine registered agents, Foreman's subagent references, a synthetic model response and a real authenticated status receipt before declaring the integration working. Unknown execution paths stay marked unknown.
 

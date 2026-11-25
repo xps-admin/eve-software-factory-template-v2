@@ -372,6 +372,7 @@ describe("intake ticket contract", () => {
     expectTypeOf<Ticket["callbackUrl"]>().toEqualTypeOf<string | undefined>();
     expectTypeOf<OptionalKeys<Ticket>>().toEqualTypeOf<
       | "callbackUrl"
+      | "execution"
       | "externalId"
       | "labels"
       | "priority"
@@ -384,6 +385,7 @@ describe("intake ticket contract", () => {
     expectTypeOf<Ticket>().toEqualTypeOf<{
       body: string;
       callbackUrl?: string | undefined;
+      execution?: { backend: "owner-codex"; issueNumber: number } | undefined;
       externalId?: string | undefined;
       labels?: string[] | undefined;
       priority?: "low" | "normal" | "high" | "urgent" | undefined;

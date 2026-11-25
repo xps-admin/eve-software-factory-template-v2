@@ -1,190 +1,214 @@
-# EVE owner executor and accountability
+# EVE owner Codex lane
 
-## Current operating truth
+## Operating truth
 
-The default EVE implementation lane uses guarded Beam. It is not Codex. The owner Codex Cloud lane now has an explicit, disabled EVE dispatch and observation path through the existing Desktop Commander service. Selecting the owner backend does not silently fall back to Beam. This code does not make the factory fully autonomous: environment enrollment, an approved owner mission, a reviewed executor revision, an observed execution receipt, and Cloud-result publication remain separate gates.
+The default deployed EVE implementer is guarded Beam. Selecting the owner Codex backend uses the existing EVE workflow and the fixed JARVIS executor through Desktop Commander. An explicit owner request never falls back to Beam.
 
-Codex CLI 0.167.0 on JARVIS is authenticated through ChatGPT. The supported `codex cloud list --json --limit 20` returned an empty task list. No target environment ID was verified. The local Codex shell policy refusal remains in effect; this adapter neither changes that policy nor calls local `codex exec`. The official Codex browser surface was blocked by host policy in this session. Alternate browsers, hidden endpoints and auth-cache copying are not enrollment methods.
+This source implements canonical public issue enrollment, one Codex Cloud submission, bounded durable observations, index-only patch staging, actual GitHub Actions validation, the existing independent reviewer, internal review attestation, draft publication, and terminal evidence settlement. It creates no second scheduler, queue, controller or coding agent. It does not merge or deploy.
 
-The existing Desktop Commander device is reachable through a new, explicitly authorized owner OAuth grant managed by Vercel Connect. A read-only check initialized the official MCP server and listed the exact JARVIS device as Online. The connector is linked to V2 development only, with triggers disabled. Production and Preview are unlinked. That verifies the transport and owner account; it does not verify a Codex environment or Cloud execution.
+The owner lane remains disabled. This completion candidate is based on source `ee3794e4c296072e52e88879ca5a1e82b1a7c6c3`, including the source environment repair `66339ced5a0dc2dccf0f24b8f41f223670c154de`. Codex CLI 0.167.0 is signed in through ChatGPT, but no usable target environment has been verified. The earlier reviewed adapter doctor at source 56e7cc391f5148061c4bc8895105db074b2f96aa returned versionMatches=true, chatgptAuthenticated=true, visibleTaskCount=0, environmentVerified=false and dispatchReady=false (owner process 5300). Its observed result code was CODEX_ENVIRONMENT_UNVERIFIED. That proves the transport diagnostic; it does not prove a Cloud execution or this new completion path. Zero returned tasks does not establish whether an environment exists. The official interactive `codex cloud` picker was inspected read-only (process 35380): it rendered Cloud Tasks and the documented `o: Set Env` action, but the remote terminal did not deliver usable console input to open the environment selector. The one existing winpty alternative failed before usable interaction. No Cloud task was submitted, and no environment was inferred.
 
-The dated machine-readable snapshot is [readiness.json](../scripts/autopilot/readiness.json). GitHub reported a major partial outage at 2026-11-25T16:08:45Z; later target CI, protection and merge operations succeeded. Historical provider failure is not recorded as a current executor enrollment blocker.
+The official Codex browser surface was blocked by host policy. No alternate browser, hidden endpoint, auth-cache export, API-key fallback, or local Codex execution bypass is used. The missing external prerequisite is an owner-verified environment for the exact target in a permitted official Codex surface. A real Cloud execution and publication canary remains a release gate after that resource exists.
 
-## Boundaries
+[readiness.json](../scripts/autopilot/readiness.json) separates source implementation, the earlier doctor, disabled activation, and unverified live execution.
 
-EVE owns planning and dispatch. The private GitHub project is the ledger. The local executor accepts one already-authorized mission and produces one Cloud submission receipt. It never schedules another task, applies a Cloud diff to the owner checkout, pushes, merges, deploys, adds a factory label, changes provider permissions, or weakens Codex policy. Cloud attempt count is one. No API-key fallback is implemented.
-
-Submission requires an external owner-attested environment binding for the exact work repository, an independently reviewed executor commit, a clean executor directory at that pinned commit, Codex 0.167.0 with ChatGPT authentication, GitHub actor xps-admin, the unchanged target base revision, an open private ledger issue in Ready, an unused mission identity, no outstanding lease, and explicit execution. The controller also verifies its fixed Windows checkout and Node executable, rejects redirected state paths, and checks that the owner state directory, binding, mission and receipt directory are owned by the current Windows user with Allow entries restricted to that owner, SYSTEM and Administrators.
-
-The supported Codex operations remain Cloud exec, list, status and diff. The PowerShell bridge passes a JSON argument array to the installed shim and has a strict command allowlist. It does not use expression evaluation or execution-policy overrides. Owner GitHub/provider tokens are removed from the Codex child environment; the CLI keeps its existing supported ChatGPT authentication.
-
-Cloud execution uses the account's Codex entitlement and applicable usage limits. This lane has not been proven free. Beam's free-model guard does not govern Codex entitlement. A mission deadline blocks late submission and flags overdue work; the inspected Cloud CLI exposes no cancellation command. A local timeout does not prove a remote task stopped.
-
-## Authenticated transport and fixed worker interface
+## Fixed authority
 
 | Binding | Value |
 | --- | --- |
-| Official MCP endpoint and resource | https://mcp.desktopcommander.app/mcp |
-| Connect connector ID | scl_wC6nWjuHoiEoEqVPgwJA |
+| Private controller source | xps-admin/eve-software-factory-template-v2 |
+| Public work target | xps-admin/eve-software-factory-template |
+| Project | prj_KSNry8rDfbkU30OOA5XEWtbb20Kw |
+| Official Desktop Commander endpoint/resource | https://mcp.desktopcommander.app/mcp |
+| Connect connector | scl_wC6nWjuHoiEoEqVPgwJA |
 | Connector UID | mcp.desktopcommander.app/eve-factory-owner-desktop |
-| Grant subject | Verified Vercel owner klDnKIkP9D10Q0SpVfsMgLkg |
-| Requested provider scope | mcp:tools |
+| Verified owner subject | klDnKIkP9D10Q0SpVfsMgLkg |
+| Scope | mcp:tools |
 | Device | JARVIS-COMMAND, 68702b78-725a-4b76-878f-f1693f485414 |
-| Project link | V2 prj_KSNry8rDfbkU30OOA5XEWtbb20Kw, development only |
-| Fixed executor checkout | C:\_Strategic_Minds_AI_OS\146_EVE_FACTORY_V2_AUTOPILOT |
-| Fixed Node executable | C:\Program Files\nodejs\node.exe |
-| Private owner state | C:\_Strategic_Minds_AI_OS\EVE_OWNER_STATE |
+| Executor checkout | C:\_Strategic_Minds_AI_OS\146_EVE_FACTORY_V2_AUTOPILOT |
+| Node | C:\Program Files\nodejs\node.exe |
+| Private state | C:\_Strategic_Minds_AI_OS\EVE_OWNER_STATE |
+| Connection | Development only; triggers false; Production and Preview unlinked |
 
-The provider advertises authorization-code and refresh-token grants with S256 PKCE and dynamic client registration. It does not advertise client credentials. Connect's native connector reports user subjects only. A fresh owner consent flow was completed; the ChatGPT connector's credentials were not reused or exported. Connect stores registration and refresh credentials. Runtime code requests a scoped token for the fixed owner, keeps it in memory, and sends it only to the fixed HTTPS endpoint. Runtime requests do not create new consent flows.
+The fresh owner OAuth grant is stored by Vercel Connect. No ChatGPT connector credential is copied. Runtime requests use only the fixed user subject, endpoint/resource, scope and device. Redirects and automatic transport retries are disabled. The model never receives generic MCP tools, shell commands, working directories, environment variables, device IDs, process IDs, owner subjects, file paths or arbitrary argv.
 
-`scripts/autopilot/desktop-client.ts` uses pinned official MCP SDK 1.32.2. It verifies the server identity and exact device's Online metadata before calling a process tool. Only list_devices, start_process and read_process_output are callable internally. None is exposed directly to the model. Redirects and automatic transport retries are disabled. Process polling is limited to six reads and uses only the PID returned by that same invocation. The model cannot supply a PID.
+The local controller requires its fixed Windows location and Node executable. State must resolve outside the source checkout without links. Its Windows ACL must be owned by the current user and allow only that user, SYSTEM and Administrators. The binding, canonical mission and receipts inherit and retain that boundary. The reviewed executor SHA must match the clean source checkout; the workflow deployment revision must match it too. Codex 0.167.0 and ChatGPT authentication are checked before work. Existing Codex sandbox/approval policy remains unchanged.
 
-The EVE tool accepts only the following operations:
+Windows runs the fixed official `@openai/codex/bin/codex.js` through the fixed Node executable with `spawnSync`, literal argv and `shell:false`. The official package name, version, bin entry, file types, real paths and entry SHA-256 are checked before launch. The pinned entry digest is `e14fc83739c13c1074b12bd1acce4010c893c7f6fbfc1593b4a31d74cabb57af`. The former PowerShell forwarding script now rejects every invocation. Real offline argv tests preserve embedded quotes, flag-looking prompt text, Unicode, newlines and metacharacters exactly; no fixture invokes Codex or a network service.
 
-| Operation | Existing worker action |
-| --- | --- |
-| doctor | Version, ChatGPT login and supported Cloud task-list diagnostics |
-| plan | Worker submit without --execute |
-| submit | Worker submit with --execute, retaining all enrollment/lease/replay gates |
-| status | Opaque Cloud status observation for the bound task |
-| diff | Private diff observation and hash; no apply |
-| sync | Evidence-gated Status/Evidence update; optional target PR number |
+JARVIS and Desktop Commander must be online for submission, observation, staging, review transport and publication. A Cloud task may continue while JARVIS is offline, but the controller cannot infer its state. A transport timeout remains an unknown outcome: the existing task/intent and lease survive, and recovery reconciles them without resubmission.
 
-For every operation except doctor, the mission ID must match the existing fixed `EVE_OWNER_STATE\mission.json`. The binding is `EVE_OWNER_STATE\binding.json` and receipts live under `EVE_OWNER_STATE\receipts`. Model input cannot select commands, argv, working directories, paths, devices, subjects, environment variables, prompts, or mission contents. The wrapper does not create or overwrite an owner mission or binding.
+The Cloud bridge permits only version/login diagnostics and documented Cloud exec/list/status/diff arguments. It never runs local codex exec or cloud apply. Codex child processes exclude owner GitHub and provider key environment variables. Git staging separately uses a bare temporary repository, an empty private Git config, disabled hooks and credential helpers, and only the fixed public HTTPS source. It never checks out or executes Cloud-produced files.
 
-Results are schema-checked and bound to the requested operation and mission. Raw process output, credentials, local artifact paths and objective text are excluded from the returned receipt. An ordinary process exit, a pending process, or a Cloud submission is never accepted as task completion. A malformed response or uncertain start returns a reconciliation blocker; there is no second start attempt inside the adapter.
+## Canonical enrollment
 
-## EVE routing and activation
+The complete lane accepts a public target issue number or an existing immutable canonical mission ID. It does not copy private V2 administration issues into public work.
 
-The default configuration is inactive. Three settings have separate meanings:
+Enrollment reads the exact target issue, its private board item, and the factory handoff. It requires:
 
-| Setting | Behavior |
-| --- | --- |
-| FACTORY_OWNER_CODEX_ENABLED unset or 0 | Owner tool absent; transport performs no calls |
-| FACTORY_OWNER_CODEX_ENABLED=1 plus exact DESKTOP_COMMANDER_CONNECTOR | Makes the bounded owner tool available to trusted or properly stamped autonomous callers; summary, anonymous, schedule and untrusted callers are denied |
-| FACTORY_IMPLEMENTER_BACKEND=owner-codex | Routes run_implementer to the owner lane; ownerMissionId is required |
-| FACTORY_IMPLEMENTER_BACKEND unset or beam | Keeps the ordinary guarded Beam station |
+- The issue is open, belongs to the exact public target, and is on project 4 in Ready.
+- The factory label is present and its latest label event came from a currently authorized repository actor.
+- The issue body was not edited after that handoff. A changed body, title or project identity invalidates the stored snapshot.
+- Requested outcome, scope, acceptance criteria, and exactly one allowed-path declaration are present.
+- Main is the observed base revision, the environment binding is fresh, and no other execution lease is outstanding.
 
-An explicit ownerMissionId under the Beam backend is rejected rather than silently treated as a Beam request. Selecting an invalid backend, a disabled owner lane, a missing mission, or unavailable authorization returns a blocker. The implementation message does not create or amend a local mission.
+Use the existing issue form headings with this scope declaration:
 
-The owner route returns an asynchronous worker receipt. Foreman's additional instruction prohibits treating it as a branch, starting the reviewer without real branch/evidence, inventing status, or using another backend after an owner-lane failure. Observation and ledger sync use the separate bounded owner_codex tool.
+```markdown
+### Requested outcome
+Document the verified example so a new operator can follow it.
 
-Automatic mission enrollment and Cloud-result PR publication are not implemented. An owner-approved mission must first be enrolled in the private state directory, and a reviewed publisher must produce the actual branch/PR from the Cloud result. Those are explicit remaining prerequisites, not automated steps. Existing EVE workflow durability and the existing worker lease are used; no additional scheduler, queue or legacy X1 runtime is introduced.
+### Scope and constraints
+Allowed paths: docs/
+Update only the example documentation.
 
-Before enabling a production project link, independently review the adapter and run the exact fixed doctor through the development grant. After that, verify the Codex environment and owner mission, pin the reviewed executor revision, pass plan, and run one authorized canary. Production connection and backend activation remain operator-controlled. The ordinary Beam lane must not be reported as ChatGPT-backed Codex.
-
-## Exact ledger mapping
-
-| Object | Verified value |
-| --- | --- |
-| Private controller/source repository | xps-admin/eve-software-factory-template-v2 |
-| Work target | xps-admin/eve-software-factory-template |
-| Private board | https://github.com/users/xps-admin/projects/4 |
-| Project ID | PVT_kwHOEDwFpM4BtMwC |
-| Status field | PVTSSF_lAHOEDwFpM4BtMwCzhrXWRA |
-| Evidence field | PVTF_lAHOEDwFpM4BtMwCzhrXXX0 |
-| Priority field | PVTSSF_lAHOEDwFpM4BtMwCzhrXXL4 |
-| Worker ledger issue | https://github.com/xps-admin/eve-software-factory-template-v2/issues/4 |
-| Worker project item | PVTI_lAHOEDwFpM4BtMwCzhL1oI4 |
-| Agent field | PVTF_lAHOEDwFpM4BtMwCzhrXnzc |
-
-Status IDs are Backlog `0a091cd4`, Ready `a116692e`, In progress `65461d0f`, Review `54416246`, Blocked `b4a89ae3` and Done `ad44337a`. The Kanban view is grouped by Status.
-
-The worker verifies the item's project, private source repository and issue number before accepting or updating it. Board writes change only Status and Evidence and require readback. A receipt alone can establish In progress, never Done. Review requires the bound PR and successful required checks on its head revision. Done also requires a merged PR and approved review of that exact head by a configured Guardian distinct from its author; an outstanding configured Guardian veto blocks Done.
-
-The work target requires its actual Factory validation check from GitHub Actions app15368. [Target PR1](https://github.com/xps-admin/eve-software-factory-template/pull/1) merged at 2026-11-25T17:03:57Z to bbec11c56187a36d858ec04ccb16bba30f57fd63 after [the successful bootstrap run](https://github.com/xps-admin/eve-software-factory-template/actions/runs/45658252488). Readback confirms strict checks, one required review, last-push approval, stale-review dismissal, conversation resolution, admin enforcement, and no force push or deletion. The old target Vercel preview separately failed because its FACTORY_REPO was unset; it was not activated as another EVE runtime.
-
-The private source's three added release jobs are Factory validation, Chat policy and Owner executor contracts; its existing Cloud connection validation gate is separate. Source-only jobs are not required on target code that does not contain them. The private source's branch-protection API returned a GitHub plan restriction; that does not relax the reviewed executor-SHA binding or the public target's enforced merge gates.
-
-## Offline checks and diagnostics
-
-From the repository root with Node24 and installed dependencies:
-
-```powershell
-pnpm exec vitest run tests/autopilot/desktop.test.ts
-node --test scripts/autopilot/contract.test.ts
-node --test deploy/librechat/policy.test.cjs
-pnpm validate
+### Acceptance criteria
+- The example matches the current documented behavior.
+- The instructions name the actual verification step.
 ```
 
-These tests use fakes for provider, desktop, worker and GitHub boundaries. They launch no Cloud work. The adapter cases cover authority/command injection, disabled and caller gates, foreign/offline/ambiguous devices, bounded polling, uncertain starts, mismatched receipts, output minimization, enrollment blockers and no Beam fallback.
+Allowed paths are explicit files or directory prefixes. The global policy further rejects dotfiles, traversal, Windows device/stream names, case-colliding changes, credentials, private keys, hooks/configuration, deployment files, GitHub authorization code, the owner executor, agent instruction/security boundaries, executable modes, symlinks, submodules, renames, copies, binary patches and excessive sizes. A mission is bounded to 32 changed text files, 262144 patch bytes, 262144 bytes per resulting blob and 1048576 total changed blob bytes. Unsupported input blocks; it never widens the scope.
 
-The existing read-only CLI diagnostic is:
+The mission ID derives from the issue snapshot and base revision. An exclusive immutable JSON request is stored under receipts/missions; it cannot be replaced by new prose with the same identity. The normal workflow message does not amend that request. The default mission window is one hour. Environment verification expires after seven days for fresh dispatch. A deadline does not cancel a remote Cloud task.
 
-```powershell
-node scripts/autopilot/worker.ts doctor
+## One existing durable workflow
+
+The owner branch of run_implementer performs this sequence:
+
+1. Check explicit activation, caller authority, and reviewed controller revision; enroll or read the canonical mission.
+2. Submit through the existing Cloud worker. Persist the exclusive lease and submission intent before invoking Cloud exec, with attempts=1.
+3. Observe the exact task and environment through the pinned CLI's documented JSON list. Require one non-review attempt and one matching task. Pending observations are bounded to 60 durable 30-second waits.
+4. Fetch the attempt 1 diff and apply it only to a temporary bare Git index. Validate paths, modes, UTF-8 contents, byte bounds, hashes and the entire changed-path set.
+5. Persist the immutable stage plan, including precomputed blob/tree/commit identity, before any GitHub write. Each bounded invocation creates at most one object or the exact factory/mission branch. A pending intent is reconciled by reading its known object; an uncertain write is never blindly repeated.
+6. Wait for the actual Factory validation check on the staged head, from GitHub Actions app 15368. Missing, running, failed, ambiguous, foreign-app or wrong-head evidence cannot become approval. A successful shell pipeline or model statement cannot substitute for this check.
+7. Run the existing reviewer against the actual pushed immutable branch, its base/tree/diff identity, and the observed check. Require a completed structured report with every exact acceptance criterion accounted for. Unknown required criteria block approval.
+8. Create an internal runtime-owned attestation, then publish one draft only after fresh owner, issue, base, branch protection, head, CI and review checks.
+9. Synchronize Status/Evidence from actual provider proof and persist terminal settlement before releasing the matching lease. There is no merge operation.
+
+The reviewer attestation binds the mission/request hash, target/base, executor and deployment revision, Cloud task, diff/tree/head, actual CI check ID, runtime workflowRunId, parent session ID, tool call ID, fixed reviewer station, invocation ordinal 1, and hash of the validated completed report. EVE 1.2.0 does not expose a child session ID in the public AgentSession contract, so that field is explicitly null. Model-provided session IDs or approval prose are not provenance. The attestation is a protected runtime record, not a cryptographic signature or guarantee of correctness.
+
+The public owner tool has no attest operation. Only the actual reviewer workflow calls its internal bounded transport. A stored attestation can be reused only for the same immutable stage and actual CI check. Drift blocks publication. The draft body contains only public target issue/provenance markers; it does not publish private Cloud task URLs, owner state paths, account credentials or private source issue text.
+
+Before a draft POST, the publisher persists its intended exact branch/head, request hash, review hash and body. A lost response triggers readback of the exact candidate; a matching draft can be adopted. Absent, multiple, closed, edited, foreign-author or mismatched-head candidates block, without another create. No force push, branch overwrite, automatic ready-for-review, bypass, merge or deployment is available.
+
+## Chat and intake selection
+
+The existing Foreman MCP tool `eve_submit_ticket` accepts one optional closed execution selector:
+
+```json
+{
+  "title": "Run the reviewed owner Codex canary",
+  "body": "Use only the canonical issue's authorized scope and acceptance criteria.",
+  "requestKey": "owner-codex-canary-issue-3",
+  "execution": { "backend": "owner-codex", "issueNumber": 3 }
+}
 ```
 
-Doctor checks version, ChatGPT login and the supported task listing without credentials or task bodies. It reports dispatchReady false because it does not certify enrollment. The new fixed local controller can report the same diagnostic with `node scripts/autopilot/controller.ts --operation doctor` from the pinned Windows checkout. Its live execution through the new MCP grant requires the independent adapter review and the specifically authorized doctor canary.
+The bridge forwards that field through the existing authenticated `POST /intake/v1/tickets` route. The route rejects explicit owner execution before resolving or creating a session when its backend or owner feature is disabled. It stamps the exact issue into server-owned routing attributes while retaining the same autonomous principal and permissions. It does not grant a GitHub comment-thread identity. The workflow rejects model arguments that contradict that bound issue; omitted arguments inherit the bound issue. Ticket body text cannot amend the canonical issue.
 
-## Enroll one bounded mission after environment verification
+The existing native ticket identity is unchanged. Explicit owner requests use a separate caller/backend/issue namespace for the external request key, so an earlier native ticket cannot satisfy an explicit Codex request as a duplicate. Exact owner retries resolve the same session. The immutable mission and active lease remain the execution deduplication boundary.
 
-Use a permitted official Codex surface to select the existing environment for xps-admin/eve-software-factory-template. Create one only if none exists, verify its setup and publish it, then retain the observed environment URL. The installed CLI has no advertised environment-list/create command. Do not invent an ID.
+The published tool schema and description teach this selector without changing the native chat agent registry or relaxing registry drift checks. Ordinary GitHub issue intake still follows the default Beam route until the owner backend is explicitly enabled. A normal chat instruction is: “Use owner Codex for target issue #3, with the explicit owner execution selector; report a blocker if unavailable.” That instruction is guidance to choose the structured tool contract, not authority to bypass disabled gates.
 
-Record the verified environment, observation time and independently reviewed executor SHA in the fixed owner-only state directory. The directory and files must satisfy the Windows ACL check; Windows mode bits alone do not establish privacy. Neither binding nor private receipts belong in Git.
+[Prepared target canary issue #3](https://github.com/xps-admin/eve-software-factory-template/issues/3) is on the private board as Blocked, P1, assigned to Codex Implementer/Guardian, with no labels. It has the required canonical headings and the single allowed file `docs/codex-owner-canary.md`. It has not been dispatched. After the real environment and reviewed release are ready, confirm the final body, move it to Ready, and have an authorized repository actor apply `factory` last. The label is a live handoff and must not be applied early.
+
+## Activation and resource enrollment
+
+| Setting | Effect |
+| --- | --- |
+| FACTORY_OWNER_CODEX_ENABLED unset or 0 | Owner tools absent and no transport calls |
+| FACTORY_OWNER_CODEX_ENABLED=1 plus exact DESKTOP_COMMANDER_CONNECTOR | Fixed bounded owner tool for trusted/stamped autonomous callers |
+| FACTORY_IMPLEMENTER_BACKEND=owner-codex | Explicit owner workflow; uses the server-bound issue or exactly one authorized ownerIssueNumber/ownerMissionId |
+| FACTORY_IMPLEMENTER_BACKEND unset or beam | Existing guarded Beam implementation |
+| FACTORY_OWNER_CODEX_REVISION | Full reviewed source SHA; if VERCEL_GIT_COMMIT_SHA is also supplied, both must match |
+
+The production connection remains operator-controlled. Source implementation and an earlier doctor do not authorize reporting a live Cloud execution as verified. Before activation, independently review this exact revision, pass the full source gates, promote the fixed owner checkout to that clean revision, and pin the same revision in the binding and deployment. Then use one authorized canary after the real environment is enrolled.
+
+In a permitted official Codex surface, inspect the existing environments for xps-admin/eve-software-factory-template. The documented setup path is Settings > Codex Cloud > Environments > Create environment; prepare the environment, review it and Publish. Reuse an existing matching environment when present and retain its observed URL/ID. The pinned CLI has no advertised standalone environment-create or environment-list subcommand; the official interactive cloud picker may expose existing choices. Neither a zero-task list nor a blocked browser proves that no environment exists. Do not invent an ID.
+
+The owner-only binding remains outside Git:
 
 ```json
 {
   "schemaVersion": 1,
   "repository": "xps-admin/eve-software-factory-template",
-  "environmentId": "<verified-existing-environment-id>",
-  "evidenceUrl": "https://chatgpt.com/codex/environments/<observed-environment>",
+  "environmentId": "<observed-existing-environment-id>",
+  "evidenceUrl": "<observed-official-Codex-environment-URL>",
   "verifiedAt": "<current-UTC-ISO-time>",
   "verifiedBy": "xps-admin",
-  "executorSha": "<reviewed-full-source-commit>",
+  "executorSha": "<independently-reviewed-full-source-SHA>",
   "codexVersion": "0.167.0",
   "allowCloudExecution": true,
   "guardianLogins": ["<authorized-independent-reviewer>"]
 }
 ```
 
-The fixed mission file has this shape:
+The binding does not contain an authentication token. Codex continues using its existing supported ChatGPT sign-in and applicable account limits. This lane has not been established as free; the Beam model-price guard does not govern Codex entitlement.
 
-```json
-{
-  "schemaVersion": 1,
-  "missionId": "eve-canary-unique-id",
-  "repository": "xps-admin/eve-software-factory-template",
-  "ledgerIssue": 4,
-  "projectItemId": "PVTI_lAHOEDwFpM4BtMwCzhL1oI4",
-  "baseBranch": "main",
-  "baseSha": "<observed-full-target-main-commit>",
-  "objective": "<one bounded authorized target-safe objective>",
-  "acceptance": ["<specific observable check>"],
-  "deadline": "<future-UTC-ISO-time-within-24-hours>"
-}
-```
+## Closed operations and recovery
 
-The source ledger is private and the work target is public. Put only authorized target-safe content in a mission. Do not copy private issue bodies, account secrets, client records or internal reports into a Cloud prompt or public PR. The binding expires for new submission after seven days; changed executor revisions require fresh review.
+| Operation | Action |
+| --- | --- |
+| doctor | Fixed read-only version/login/task-list diagnostic, without requiring an environment ID |
+| enroll | Canonical authorized Ready issue number to immutable local mission |
+| brief | Read canonical public mission and its bound objective/criteria |
+| plan / submit | Existing dry-run gates / one execution attempt |
+| observe | Documented bound Cloud JSON status |
+| status / diff | Legacy opaque status or private diff/hash observation; neither proves completion |
+| stage | One bounded Git object/branch advancement from the validated index |
+| verify | Exact-head actual CI and optional existing review receipt |
+| publish | Reviewed draft only, with persistent intent and exact readback |
+| reconcile | Read-only recovery for uncertain submit, stage or publish intent |
+| settle | Confirm terminal provider evidence, synchronize ledger, durably settle and release only the matching lease |
+| sync | Legacy mission evidence only; canonical public missions must use completion settlement |
 
-Once the exact mission is authorized and its ledger item is Open/Ready, run the fixed plan:
-
-```powershell
-node scripts/autopilot/controller.ts --operation plan --mission eve-canary-unique-id
-```
-
-After plan succeeds and the canary is authorized, the submit operation uses the same enrolled mission:
+Example fixed local commands from the approved checkout:
 
 ```powershell
-node scripts/autopilot/controller.ts --operation submit --mission eve-canary-unique-id
+node scripts/autopilot/controller.ts --operation doctor
+node scripts/autopilot/controller.ts --operation enroll --issue 21
+node scripts/autopilot/controller.ts --operation plan --mission <returned-mission-id>
+node scripts/autopilot/controller.ts --operation reconcile --mission <mission-id> --phase submit
+node scripts/autopilot/controller.ts --operation reconcile --mission <mission-id> --phase publish
+node scripts/autopilot/controller.ts --operation settle --mission <mission-id>
 ```
 
-The worker writes an exclusive lease and durable intent before calling Codex. Repeating a confirmed mission returns the existing receipt. Changed inputs cannot reuse its ID. Timeout, crash, unrecognized provider output or an unknown submission outcome leaves the lease in place. Inspect the official task list and reconcile the receipt before any new submission; never delete uncertain state to force a retry.
+Those examples do not authorize a new Cloud task. The normal selected EVE workflow performs canonical enrollment and the subsequent sequence automatically for an authorized work item. CLI recovery uses the same immutable records and lease; it is not a second execution queue.
 
-For an existing confirmed receipt:
+A process timeout is unknown outcome, not cancellation. A confirmed submit replays the same task. An uncertain submit without a task ID retains its lease and cannot dispatch again. The owner-operation mutex can reclaim only a proven dead process's exact nonce; its recovery never deletes a durable submission or publication intent. Unknown PID/lock contents block. Never delete state or alter a request to force a retry.
+
+A terminal Cloud error or an actual failed staged CI check can settle Blocked with durable evidence. A first settlement requires the matching active lease and a fresh canonical issue snapshot even after the deadline. A durable settlement replay returns its original result without provider or board writes; it may clean up only its own leftover lease and never removes a newer mission's lease. Canonical missions cannot use legacy sync to bypass this boundary. A pending or unverified Cloud task retains the lease. Unknown board writes must be read back before release. A rejected independent review cannot publish. New authorization, base or scope requires a new canonical mission after the prior execution is safely settled.
+
+## GitHub ledger and checks
+
+| Object | Value |
+| --- | --- |
+| Private board | https://github.com/users/xps-admin/projects/4 |
+| Project | PVT_kwHOEDwFpM4BtMwC |
+| Status | PVTSSF_lAHOEDwFpM4BtMwCzhrXWRA |
+| Evidence | PVTF_lAHOEDwFpM4BtMwCzhrXXX0 |
+| Agent | PVTF_lAHOEDwFpM4BtMwCzhrXnzc |
+| Priority | PVTSSF_lAHOEDwFpM4BtMwCzhrXXL4 |
+| Source setup issue | https://github.com/xps-admin/eve-software-factory-template-v2/issues/4 |
+
+The single native auto-add rule now targets open issues/PRs in the public work repository. Existing source administration items remain on the board. New canonical execution uses the public target issue's exact board item. Native issue-status synchronization is off so an issue-close event cannot bypass the evidence-gated Done state.
+
+Status IDs: Backlog `0a091cd4`, Ready `a116692e`, In progress `65461d0f`, Review `54416246`, Blocked `b4a89ae3`, Done `ad44337a`. Board writes change only Status and Evidence and require readback. Done requires the actual merged head, passing checks, an independent configured Guardian approval and no unresolved current-head Guardian veto. This executor never performs that merge.
+
+[Target PR 1](https://github.com/xps-admin/eve-software-factory-template/pull/1) established CI/templates. [Target PR 2](https://github.com/xps-admin/eve-software-factory-template/pull/2) enabled the same Factory validation job on factory/** pushes and merged through normal protections at 7cf63c08d212d3e78a1beba42a24a50a53fbc3bf. Runtime still reads actual current-head checks; a previous canary or another revision cannot satisfy the gate. Target protection requires strict Factory validation/app 15368, one review, last-push approval, stale-review dismissal, conversation resolution, admin enforcement and no force push/deletion.
+
+The private source has its own Factory validation, Chat policy, Owner executor contracts and Cloud connection validation release gates. Source-only jobs are not required on target code. The private source plan restriction on branch-protection writes does not relax the reviewed executor-SHA gate or public target protections.
+
+## Verification and remaining proof
 
 ```powershell
-node scripts/autopilot/controller.ts --operation status --mission eve-canary-unique-id
-node scripts/autopilot/controller.ts --operation diff --mission eve-canary-unique-id
-node scripts/autopilot/controller.ts --operation sync --mission eve-canary-unique-id --pr 1
+pnpm exec vitest run tests/autopilot
+node --test scripts/autopilot/contract.test.ts
+pnpm validate
 ```
 
-Status remains an opaque provider observation; undocumented strings are not interpreted as success. Diff output stays private and is hashed. Inspect it in a credential-isolated review environment before publication. A published PR must contain the exact EVE-MISSION marker and Ledger URL from its authorized mission, without private source text. Sync writes only after validating actual GitHub evidence. It does not close issues or release the active lease.
+Focused tests use synthetic providers and isolated temporary repositories. The real offline Git check compares cached-apply output, tree identity and deterministic commit identity against Git itself. Tests cover immutable enrollment, scope/mode limits, authorization drift, every ambiguous object-write boundary, duplicate draft prevention, actual check identity, internal-only attestation, durable observation bounds, reviewer provenance, unknown board writes and lease settlement. No test calls live Codex, publishes a real branch/PR, or changes account configuration.
 
-## Recovery and remaining gates
+Required live proof remains separate: a verified target environment, the exact reviewed clean release/binding, actual single Cloud task, actual provider object/branch identities, actual target CI, actual independent reviewer report and draft publication, then read-back settlement. Until those pass, report source implementation as prepared and runtime completion as unverified.
 
-The adapter is safe to ship disabled. A successful transport read or doctor cannot certify Codex execution. Required remaining gates are a verified target environment, reviewed and private owner binding/mission, approved adapter revision, fixed doctor canary, one actual Cloud execution receipt, independently verified work, and a supported result-publication path.
-
-If the transport becomes unavailable, owner mode reports a blocker and keeps its backend selection. Revoke the new Connect grant or detach the development connection to remove its access; no existing ChatGPT connector credential or retired X1 worker was changed. Source rollback restores the previous disabled implementation. No Cloud task, merge or deployment is performed by this adapter setup.
-
-Primary references: [Desktop Commander setup](https://github.com/desktop-commander/remote-desktop-commander/blob/main/docs/SETUP.md), [official remote MCP documentation](https://github.com/desktop-commander/remote-desktop-commander), [Vercel Connect CLI](https://vercel.com/docs/cli/connect), [Connect MCP integration](https://vercel.com/docs/connect/frameworks/ai-sdk-and-mcp), [supported Codex Cloud commands](https://learn.chatgpt.com/docs/developer-commands#codex-cloud). Installed Codex0.167.0 help and installed Connect2.9.3 declarations govern the exact flags and SDK signatures used here.
+Primary references: [pinned Codex Cloud source](https://github.com/openai/codex/blob/rust-v0.167.0/codex-rs/cloud-tasks/src/lib.rs), [pinned Cloud task contract](https://github.com/openai/codex/blob/rust-v0.167.0/codex-rs/cloud-tasks-client/src/api.rs), [official CLI reference](https://learn.chatgpt.com/docs/cli/reference), [official Cloud environment setup](https://learn.chatgpt.com/docs/environments/cloud-environments), [Git cached apply](https://git-scm.com/docs/git-apply), [GitHub Git database API](https://docs.github.com/en/rest/git), [GitHub pull requests](https://docs.github.com/en/rest/pulls/pulls), [Desktop Commander setup](https://github.com/desktop-commander/remote-desktop-commander/blob/main/docs/SETUP.md), [Vercel Connect MCP](https://vercel.com/docs/connect/frameworks/ai-sdk-and-mcp). Installed EVE 1.2.0 workflow documentation and public declarations govern the workflow and reviewer metadata used here.
