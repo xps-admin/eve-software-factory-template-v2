@@ -130,3 +130,7 @@ With a `callbackUrl` on a host listed in `FACTORY_INTAKE_CALLBACK_HOSTS`, Forema
 - [eve Marketing Team](https://vercel.com/templates/eve/eve-marketing-team)
 - [eve Personal Agent](https://vercel.com/templates/nuxt/eve-personal-agent)
 - [eve Sanity Copilot](https://vercel.com/templates/eve/eve-sanity-copilot)
+
+## Optional cloud account connections
+
+Native Vercel and Tavus MCP connections use Vercel Connect's brokered credentials. See [Cloud connections](docs/cloud-connections.md) for the existing connector UIDs, exact read-tool configuration, principal requirements, and bounded readiness checks. These optional connections stay inactive until configured; attachment and a passing build do not prove a provider grant or a successful account read.
