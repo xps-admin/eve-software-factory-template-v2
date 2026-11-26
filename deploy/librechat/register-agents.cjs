@@ -20,6 +20,8 @@ const {
   resolveMCPAppsPolicy,
 } = require("librechat-data-provider");
 const {
+  AccessControlService,
+  runAuditedPermissionUpdate,
   generateCheckAccess,
   createMCPPolicyResolver,
   updateInterfacePermissions,
@@ -39,6 +41,7 @@ const {
 const roster = require("./agents.json");
 const {
   getPrivateAclDiagnostic,
+  repairPrivateRoster,
   verifyAgent,
   verifyTeam,
   verifyPrivateAcl,
@@ -170,6 +173,138 @@ async function readVerified(id, definition, owner, ownerRoles) {
   return agent;
 }
 
+function repairStoredPrivateRoster(owner) {
+  let specialistIds;
+  const byKey = new Map(
+    roster.map((definition) => [definition.key, definition])
+  );
+  return repairPrivateRoster(
+    {
+      deploymentId: process.env.RAILWAY_DEPLOYMENT_ID,
+      flag: process.env.EVE_PRIVATE_ACL_REPAIR,
+      keys: roster.map((definition) => definition.key),
+      sourceCommit: process.env.EVE_SOURCE_COMMIT,
+    },
+    {
+      makeRequest: () =>
+        requestFor(owner, {
+          revokedPrincipals: [{ id: null, type: PrincipalType.PUBLIC }],
+          updatedPrincipals: [],
+        }),
+      native: {
+        AccessControlService,
+        db,
+        logger: {
+          error: () =>
+            console.error("EVE private ACL repair: native audit error"),
+          warn: () =>
+            console.warn("EVE private ACL repair: native audit warning"),
+        },
+        mongoose,
+        runAuditedPermissionUpdate,
+      },
+      onReceipt: async (receipt) => {
+        const temporary = path.join(
+          __dirname,
+          ".private-acl-repair-receipt.tmp"
+        );
+        await fs.writeFile(temporary, JSON.stringify(receipt, null, 2), {
+          mode: 0o600,
+        });
+        await fs.rename(
+          temporary,
+          path.join(__dirname, "private-acl-repair-receipt.json")
+        );
+        console.log("EVE private ACL repair:", JSON.stringify(receipt));
+      },
+      readContext: async () => {
+        const current = await User.findOne({
+          _id: owner._id,
+          email: process.env.EVE_OWNER_EMAIL,
+        }).lean();
+        if (
+          current?.role !== "ADMIN" ||
+          current.emailVerified !== true ||
+          (current.tenantId && current.tenantId !== SYSTEM_TENANT_ID) ||
+          !(await db.isAgentTriggerPrincipalActive(String(current._id))) ||
+          (await User.countDocuments({ role: "ADMIN" })) !== 1
+        ) {
+          throw new Error("VERIFIED_SOLE_OWNER_REQUIRED");
+        }
+        const roles = await Promise.all([
+          db.findRoleByIdentifier(AccessRoleIds.AGENT_OWNER),
+          db.findRoleByIdentifier(AccessRoleIds.REMOTE_AGENT_OWNER),
+          db.findRoleByIdentifier(AccessRoleIds.AGENT_VIEWER),
+        ]);
+        return {
+          ownerId: String(current._id),
+          ownerRoles: roles.slice(0, 2),
+          roleIds: {
+            agentOwner: AccessRoleIds.AGENT_OWNER,
+            remoteOwner: AccessRoleIds.REMOTE_AGENT_OWNER,
+            viewer: AccessRoleIds.AGENT_VIEWER,
+          },
+          types: {
+            agent: ResourceType.AGENT,
+            public: PrincipalType.PUBLIC,
+            remoteAgent: ResourceType.REMOTE_AGENT,
+            user: PrincipalType.USER,
+          },
+          viewBits: PermissionBits.VIEW,
+          viewerRole: roles[2],
+        };
+      },
+      readResource: async (key, context) => {
+        const definition = byKey.get(key);
+        if (!definition) {
+          throw new Error("PRIVATE_ACL_REPAIR_UNKNOWN_AGENT");
+        }
+        const found = await Agent.find({ name: definition.name })
+          .limit(2)
+          .lean();
+        if (found.length !== 1) {
+          throw new Error("PRIVATE_ACL_REPAIR_EXISTING_ROSTER_REQUIRED");
+        }
+        const [agent] = found;
+        verifyDefinition(agent, definition, owner);
+        if (key === "foreman" && specialistIds) {
+          verifyTeam(agent.subagents, specialistIds);
+        }
+        const allowed = await checkPermission({
+          requiredPermission: context.ownerRoles[0].permBits,
+          resourceId: agent._id,
+          resourceType: ResourceType.AGENT,
+          role: owner.role,
+          userId: context.ownerId,
+        });
+        if (!allowed) {
+          throw new Error("AGENT_OWNER_ACCESS_FAILED");
+        }
+        return {
+          agent,
+          entries: await AclEntry.find({ resourceId: agent._id }).lean(),
+          id: agent.id,
+          resourceId: String(agent._id),
+        };
+      },
+      verifyRoster: (resources) => {
+        const foreman = resources.get("foreman");
+        specialistIds = roster
+          .filter((definition) => definition.key !== "foreman")
+          .map((definition) => resources.get(definition.key)?.id);
+        if (
+          !foreman ||
+          specialistIds.length !== 8 ||
+          specialistIds.some((id) => !id)
+        ) {
+          throw new Error("AGENT_ROSTER_INVALID");
+        }
+        verifyTeam(foreman.agent.subagents, specialistIds);
+      },
+    }
+  );
+}
+
 (async () => {
   stage = "clear_receipt";
   await fs.rm(path.join(__dirname, "registration-receipt.json"), {
@@ -243,6 +378,8 @@ async function readVerified(id, definition, owner, ownerRoles) {
   ) {
     throw new Error("NATIVE_OWNER_ROLES_INVALID");
   }
+  stage = "repair_private_acl";
+  await repairStoredPrivateRoster(owner);
   const records = [];
   for (const definition of roster) {
     stage = "find_agent";

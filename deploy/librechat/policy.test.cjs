@@ -9,6 +9,8 @@ const {
 const { callTool } = require("./mcp-bridge.cjs");
 const { prepareNativeSource } = require("./beam-reasoning-compat.cjs");
 const {
+  classifyPrivateAclRepair,
+  repairPrivateRoster,
   getPrivateAclDiagnostic,
   verifyAgent,
   verifyTeam,
@@ -651,4 +653,328 @@ test("native reasoning compatibility rejects an unpinned version or source", () 
       message: "NATIVE_REASONING_SOURCE_MISMATCH",
     });
   }
+});
+
+function privateRepairFixture(publicKeys = [0]) {
+  const events = [];
+  const receipts = [];
+  const keys = Array.from({ length: 9 }, (_, index) => `agent_${index}`);
+  const context = {
+    ownerId: "private-owner-fixture",
+    ownerRoles: [
+      {
+        _id: "role-owner",
+        accessRoleId: "agent_owner",
+        permBits: 15,
+        resourceType: "agent",
+      },
+      {
+        _id: "role-remote",
+        accessRoleId: "remote_owner",
+        permBits: 15,
+        resourceType: "remote",
+      },
+    ],
+    roleIds: {
+      agentOwner: "agent_owner",
+      remoteOwner: "remote_owner",
+      viewer: "agent_viewer",
+    },
+    types: {
+      agent: "agent",
+      public: "public",
+      remoteAgent: "remote",
+      user: "user",
+    },
+    viewBits: 1,
+    viewerRole: {
+      _id: "role-viewer",
+      accessRoleId: "agent_viewer",
+      permBits: 1,
+      resourceType: "agent",
+    },
+  };
+  const resources = new Map(
+    keys.map((key, index) => {
+      const resourceId = `resource-${index}`;
+      const entries = context.ownerRoles.map((role, ordinal) => ({
+        _id: `owner-row-${index}-${ordinal}`,
+        grantedAt: new Date("2026-11-25T00:00:00Z"),
+        grantedBy: context.ownerId,
+        permBits: 15,
+        principalId: context.ownerId,
+        principalType: "user",
+        resourceId,
+        resourceType: role.resourceType,
+        roleId: role._id,
+      }));
+      if (publicKeys.includes(index)) {
+        entries.push({
+          _id: `public-row-${index}`,
+          grantedAt: new Date("2026-11-25T00:00:00Z"),
+          grantedBy: context.ownerId,
+          permBits: 1,
+          principalType: "public",
+          resourceId,
+          resourceType: "agent",
+          roleId: context.viewerRole._id,
+        });
+      }
+      return [key, { entries, id: `agent-id-${index}`, resourceId }];
+    })
+  );
+  class FixtureService {
+    constructor(_mongoose, methods) {
+      events.push("native-service");
+      this.methods = methods;
+    }
+    async bulkUpdateResourcePermissions(args) {
+      const changes = {
+        aclChanges: [
+          {
+            action: "removed",
+            previous: { permBits: 1, roleId: "role-viewer" },
+            principal: { id: null, type: "public" },
+            written: null,
+          },
+        ],
+        insightsChanges: [],
+      };
+      await args.beforeWrite(changes);
+      await this.methods.deleteAclEntries(
+        {
+          principalType: "public",
+          resourceId: args.resourceId,
+          resourceType: "agent",
+        },
+        { session: "native-session-fixture" }
+      );
+      await args.afterWrite(changes);
+      return { errors: [], revoked: [{ id: null, type: "public" }] };
+    }
+  }
+  const deps = {
+    makeRequest: () => ({ user: { id: context.ownerId } }),
+    native: {
+      AccessControlService: FixtureService,
+      db: {
+        deleteAclEntries: (filter, options) => {
+          assert.deepEqual(options, { session: "native-session-fixture" });
+          assert.equal(events.at(-1), "audit-confirmed");
+          const [, exact] = filter.$and;
+          const resource = [...resources.values()].find(
+            (item) => item.resourceId === exact.resourceId
+          );
+          assert.equal(exact.principalType, "public");
+          assert.equal(exact.permBits, 1);
+          assert.deepEqual(exact.principalId, { $exists: false });
+          assert.deepEqual(exact.expiredAt, { $exists: false });
+          assert.deepEqual(exact.inheritedFrom, { $exists: false });
+          const index = resource.entries.findIndex(
+            (entry) => entry._id === exact._id
+          );
+          assert.equal(index, 2);
+          resource.entries.splice(index, 1);
+          events.push("delete-acknowledged");
+          return { acknowledged: true, deletedCount: 1 };
+        },
+        getAgent: () => ({}),
+        recordAuditEntry: (_entry, options) => {
+          assert.equal(options.failClosed, true);
+          events.push("audit-confirmed");
+          return { _id: "private-audit-fixture" };
+        },
+      },
+      logger: {
+        error: () => events.push("native-error"),
+        warn: () => events.push("native-warning"),
+      },
+      mongoose: {},
+      runAuditedPermissionUpdate: ({ deps: audit, update }) =>
+        update(
+          async () => {
+            await audit.recordAuditEntry({}, { failClosed: false });
+          },
+          () => Promise.resolve()
+        ),
+    },
+    onReceipt: (receipt) => receipts.push(structuredClone(receipt)),
+    readContext: () => structuredClone(context),
+    readResource: (key) => structuredClone(resources.get(key)),
+    verifyRoster: (found) => {
+      events.push("verify-roster");
+      assert.equal(found.size, 9);
+    },
+  };
+  return {
+    context,
+    deps,
+    events,
+    options: { flag: "public-viewer-v1", keys, sourceCommit: "a".repeat(40) },
+    receipts,
+    resources,
+  };
+}
+
+test("private roster repair requires exact opt-in and performs no disabled reads or writes", async () => {
+  const blockedDeps = new Proxy(
+    {},
+    {
+      get() {
+        throw new Error("UNEXPECTED_REPAIR_IO");
+      },
+    }
+  );
+  await Promise.all(
+    [undefined, ""].map(async (flag) => {
+      assert.equal(await repairPrivateRoster({ flag }, blockedDeps), null);
+    })
+  );
+  await Promise.all(
+    ["1", "true", "public-viewer-v2", "public-viewer-v1 "].map((flag) =>
+      assert.rejects(repairPrivateRoster({ flag }, blockedDeps), {
+        message: "PRIVATE_ACL_REPAIR_OPT_IN_INVALID",
+      })
+    )
+  );
+  const fixture = privateRepairFixture();
+  await assert.rejects(
+    repairPrivateRoster(
+      { ...fixture.options, sourceCommit: "unknown" },
+      blockedDeps
+    ),
+    {
+      message: "PRIVATE_ACL_REPAIR_SCOPE_INVALID",
+    }
+  );
+});
+
+test("private roster preflight rejects forbidden extras and native role drift before all writes", async () => {
+  const changes = [
+    { principalType: "group" },
+    { principalType: "user" },
+    { principalId: "foreign" },
+    { roleId: "another-role" },
+    { resourceType: "remote" },
+    { permBits: 15 },
+    { grantedBy: "foreign" },
+    { expiredAt: new Date() },
+    { expiredAt: false },
+    { inheritedFrom: "another-resource" },
+    { inheritedFrom: "" },
+  ];
+  await Promise.all(
+    changes.map(async (change) => {
+      const fixture = privateRepairFixture([8]);
+      Object.assign(fixture.resources.get("agent_8").entries[2], change);
+      await assert.rejects(repairPrivateRoster(fixture.options, fixture.deps));
+      assert.equal(fixture.events.includes("native-service"), false);
+      assert.equal(fixture.receipts.at(-1).status, "blocked");
+    })
+  );
+  await Promise.all(
+    [
+      (fixture) => {
+        fixture.context.viewerRole.accessRoleId = "unrecognized";
+      },
+      (fixture) => {
+        fixture.context.ownerRoles[0].permBits = 7;
+      },
+      (fixture) => {
+        fixture.context.ownerRoles[1]._id = fixture.context.ownerRoles[0]._id;
+      },
+      (fixture) => {
+        fixture.resources.get("agent_8").entries.push({
+          ...fixture.resources.get("agent_8").entries[2],
+          _id: "duplicate-public",
+        });
+      },
+      (fixture) => {
+        fixture.resources.get("agent_8").entries.pop();
+        fixture.resources.get("agent_8").entries.pop();
+      },
+    ].map(async (mutate) => {
+      const fixture = privateRepairFixture([8]);
+      mutate(fixture);
+      await assert.rejects(repairPrivateRoster(fixture.options, fixture.deps));
+      assert.equal(fixture.events.includes("native-service"), false);
+    })
+  );
+});
+
+test("all nine pass preflight before one audited exact-row removal and strict final verification", async () => {
+  const fixture = privateRepairFixture([3]);
+  const result = await repairPrivateRoster(fixture.options, fixture.deps);
+  assert.equal(result.status, "verified");
+  assert.equal(result.preflightCount, 9);
+  assert.deepEqual(result.plannedKeys, ["agent_3"]);
+  assert.deepEqual(result.auditConfirmedKeys, ["agent_3"]);
+  assert.deepEqual(result.deleteAcknowledgedKeys, ["agent_3"]);
+  assert.deepEqual(result.privateVerifiedKeys, fixture.options.keys);
+  assert.equal(fixture.events[0], "verify-roster");
+  assert.equal(
+    fixture.events.filter((entry) => entry === "delete-acknowledged").length,
+    1
+  );
+  for (const resource of fixture.resources.values()) {
+    verifyPrivateAcl(resource.entries, {
+      ownerId: fixture.context.ownerId,
+      principalType: "user",
+      roles: fixture.context.ownerRoles,
+    });
+  }
+  const encoded = JSON.stringify(fixture.receipts);
+  for (const forbidden of [
+    "private-owner-fixture",
+    "private-audit-fixture",
+    "resource-",
+    "owner-row-",
+    "public-row-",
+  ]) {
+    assert.equal(encoded.includes(forbidden), false);
+  }
+});
+
+test("already private roster and a safe repeated startup perform no repair writes", async () => {
+  const fixture = privateRepairFixture([0]);
+  await repairPrivateRoster(fixture.options, fixture.deps);
+  fixture.events.length = 0;
+  const replay = await repairPrivateRoster(fixture.options, fixture.deps);
+  assert.equal(replay.status, "verified");
+  assert.deepEqual(replay.plannedKeys, []);
+  assert.deepEqual(replay.auditConfirmedKeys, []);
+  assert.deepEqual(replay.deleteAcknowledgedKeys, []);
+  assert.equal(fixture.events.includes("native-service"), false);
+});
+
+test("later drift preserves actual partial narrowing and blocks readiness without regranting", async () => {
+  const fixture = privateRepairFixture([0, 1]);
+  const normalRead = fixture.deps.readResource;
+  fixture.deps.readResource = (key, context) => {
+    if (key === "agent_1" && fixture.events.includes("delete-acknowledged")) {
+      fixture.resources.get(key).entries[2].permBits = 2;
+    }
+    return normalRead(key, context);
+  };
+  await assert.rejects(repairPrivateRoster(fixture.options, fixture.deps));
+  assert.equal(fixture.resources.get("agent_0").entries.length, 2);
+  assert.equal(fixture.resources.get("agent_1").entries.length, 3);
+  const receipt = fixture.receipts.at(-1);
+  assert.equal(receipt.status, "blocked");
+  assert.deepEqual(receipt.privateVerifiedKeys, ["agent_0"]);
+  assert.deepEqual(receipt.deleteAcknowledgedKeys, ["agent_0"]);
+  assert.equal(
+    fixture.events.filter((entry) => entry === "delete-acknowledged").length,
+    1
+  );
+});
+
+test("repair plans detach observed row versions from mutable database objects", () => {
+  const fixture = privateRepairFixture();
+  const resource = fixture.resources.get("agent_0");
+  const plan = classifyPrivateAclRepair(resource, fixture.context);
+  resource.entries[2].grantedAt.setUTCFullYear(2030);
+  resource.entries[2].roleId = "changed-role";
+  assert.equal(plan.publicRow.roleId, "role-viewer");
+  assert.equal(plan.publicRow.grantedAt, "2026-11-25T00:00:00.000Z");
 });
