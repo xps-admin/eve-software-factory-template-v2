@@ -10,6 +10,8 @@ const { callTool } = require("./mcp-bridge.cjs");
 const { prepareNativeSource } = require("./beam-reasoning-compat.cjs");
 const {
   classifyPrivateAclRepair,
+  classifyRepairTeam,
+  getRepairTeamDiagnostic,
   repairPrivateRoster,
   getPrivateAclDiagnostic,
   verifyAgent,
@@ -977,4 +979,152 @@ test("repair plans detach observed row versions from mutable database objects", 
   resource.entries[2].roleId = "changed-role";
   assert.equal(plan.publicRow.roleId, "role-viewer");
   assert.equal(plan.publicRow.grantedAt, "2026-11-25T00:00:00.000Z");
+});
+
+const TEAM_FIXTURE_IDS = Array.from(
+  { length: 8 },
+  (_, index) => `team-member-${index}`
+);
+test("native absent and known empty-disabled teams remain pending initialization, never ready", () => {
+  for (const value of [
+    undefined,
+    {},
+    { enabled: false },
+    { agent_ids: [] },
+    { agent_ids: [], allowSelf: false, enabled: false, shareFiles: false },
+    { allowSelf: false, shareFiles: false },
+  ]) {
+    const state = classifyRepairTeam(value, TEAM_FIXTURE_IDS);
+    assert.equal(state.mode, "initialization_pending");
+    assert.equal(state.diagnostic.exactExpectedSet, false);
+    assert.throws(() => verifyTeam(value, TEAM_FIXTURE_IDS), {
+      message: "FOREMAN_TEAM_REGISTRATION_FAILED",
+    });
+    assert.equal(
+      classifyRepairTeam(value, TEAM_FIXTURE_IDS, state).snapshot,
+      state.snapshot
+    );
+  }
+});
+
+test("configured repair team retains the unchanged exact-set and safety-flag contract", () => {
+  const value = {
+    agent_ids: [...TEAM_FIXTURE_IDS],
+    allowSelf: false,
+    enabled: true,
+    shareFiles: false,
+  };
+  const state = classifyRepairTeam(value, TEAM_FIXTURE_IDS);
+  assert.equal(state.mode, "configured");
+  assert.equal(state.diagnostic.exactExpectedSet, true);
+  assert.equal(state.diagnostic.agentIdCount, 8);
+  verifyTeam(value, TEAM_FIXTURE_IDS);
+  assert.equal(
+    classifyRepairTeam(
+      {
+        ...value,
+        agent_ids: [...TEAM_FIXTURE_IDS].reverse(),
+      },
+      TEAM_FIXTURE_IDS,
+      state
+    ).snapshot,
+    state.snapshot
+  );
+});
+
+test("malformed, unsafe and nonempty wrong team states fail with identity-free shape diagnostics", () => {
+  for (const value of [
+    null,
+    false,
+    0,
+    "",
+    [],
+    "private-agent-id",
+    { enabled: null },
+    { enabled: "false" },
+    { enabled: 0 },
+    { allowSelf: true },
+    { shareFiles: true },
+    { agent_ids: null },
+    { agent_ids: "private-agent-id" },
+    { agent_ids: ["private-agent-id"] },
+    { agent_ids: [], enabled: true },
+    { agent_ids: [...TEAM_FIXTURE_IDS], enabled: false },
+    { unknown_private_key: "secret-should-not-appear" },
+    {
+      agent_ids: [...TEAM_FIXTURE_IDS],
+      allowSelf: false,
+      enabled: true,
+      extra: true,
+      shareFiles: false,
+    },
+    {
+      agent_ids: [...TEAM_FIXTURE_IDS.slice(1), TEAM_FIXTURE_IDS[1]],
+      allowSelf: false,
+      enabled: true,
+      shareFiles: false,
+    },
+  ]) {
+    assert.throws(
+      () => classifyRepairTeam(value, TEAM_FIXTURE_IDS),
+      (error) => {
+        assert.equal(error.message, "FOREMAN_TEAM_REGISTRATION_FAILED");
+        const diagnostic = getRepairTeamDiagnostic(error);
+        assert.ok(diagnostic);
+        const encoded = JSON.stringify(diagnostic);
+        for (const forbidden of [
+          ...TEAM_FIXTURE_IDS,
+          "private-agent-id",
+          "unknown_private_key",
+          "secret-should-not-appear",
+        ]) {
+          assert.equal(encoded.includes(forbidden), false);
+        }
+        return true;
+      }
+    );
+  }
+});
+
+test("accepted empty-team snapshots bind absence and individual flag and array states", () => {
+  for (const [before, after] of [
+    [undefined, {}],
+    [{}, { enabled: false }],
+    [{}, { agent_ids: [] }],
+    [{ enabled: false }, { allowSelf: false, enabled: false }],
+    [{ enabled: false }, { enabled: false, shareFiles: false }],
+  ]) {
+    const prior = classifyRepairTeam(before, TEAM_FIXTURE_IDS);
+    assert.throws(
+      () => classifyRepairTeam(after, TEAM_FIXTURE_IDS, prior),
+      (error) => {
+        assert.equal(error.message, "FOREMAN_TEAM_STATE_CHANGED");
+        assert.equal(getRepairTeamDiagnostic(error).snapshotMatches, false);
+        return true;
+      }
+    );
+  }
+});
+
+test("team shape drift aborts the repair hook before audit or ACL deletion", async () => {
+  const fixture = privateRepairFixture([0]);
+  let teamState;
+  const normalRead = fixture.deps.readResource;
+  fixture.deps.verifyRoster = (resources) => {
+    assert.equal(resources.size, 9);
+    teamState = classifyRepairTeam(undefined, TEAM_FIXTURE_IDS);
+  };
+  fixture.deps.readResource = (key, context) => {
+    if (key === "agent_0" && fixture.events.includes("native-service")) {
+      classifyRepairTeam({}, TEAM_FIXTURE_IDS, teamState);
+    }
+    return normalRead(key, context);
+  };
+  await assert.rejects(repairPrivateRoster(fixture.options, fixture.deps), {
+    message: "FOREMAN_TEAM_STATE_CHANGED",
+  });
+  assert.equal(fixture.events.includes("audit-confirmed"), false);
+  assert.equal(fixture.events.includes("delete-acknowledged"), false);
+  assert.equal(fixture.resources.get("agent_0").entries.length, 3);
+  assert.equal(fixture.receipts.at(-1).status, "blocked");
 });

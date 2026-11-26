@@ -41,6 +41,8 @@ const {
 const roster = require("./agents.json");
 const {
   getPrivateAclDiagnostic,
+  classifyRepairTeam,
+  getRepairTeamDiagnostic,
   repairPrivateRoster,
   verifyAgent,
   verifyTeam,
@@ -175,6 +177,7 @@ async function readVerified(id, definition, owner, ownerRoles) {
 
 function repairStoredPrivateRoster(owner) {
   let specialistIds;
+  let teamState;
   const byKey = new Map(
     roster.map((definition) => [definition.key, definition])
   );
@@ -204,18 +207,24 @@ function repairStoredPrivateRoster(owner) {
         runAuditedPermissionUpdate,
       },
       onReceipt: async (receipt) => {
+        const boundedReceipt = {
+          ...receipt,
+          teamConfiguration: teamState
+            ? { mode: teamState.mode, ...teamState.diagnostic }
+            : { mode: "unclassified" },
+        };
         const temporary = path.join(
           __dirname,
           ".private-acl-repair-receipt.tmp"
         );
-        await fs.writeFile(temporary, JSON.stringify(receipt, null, 2), {
+        await fs.writeFile(temporary, JSON.stringify(boundedReceipt, null, 2), {
           mode: 0o600,
         });
         await fs.rename(
           temporary,
           path.join(__dirname, "private-acl-repair-receipt.json")
         );
-        console.log("EVE private ACL repair:", JSON.stringify(receipt));
+        console.log("EVE private ACL repair:", JSON.stringify(boundedReceipt));
       },
       readContext: async () => {
         const current = await User.findOne({
@@ -259,7 +268,10 @@ function repairStoredPrivateRoster(owner) {
         if (!definition) {
           throw new Error("PRIVATE_ACL_REPAIR_UNKNOWN_AGENT");
         }
-        const found = await Agent.find({ name: definition.name })
+        const found = await Agent.find({
+          author: owner._id,
+          name: definition.name,
+        })
           .limit(2)
           .lean();
         if (found.length !== 1) {
@@ -268,7 +280,7 @@ function repairStoredPrivateRoster(owner) {
         const [agent] = found;
         verifyDefinition(agent, definition, owner);
         if (key === "foreman" && specialistIds) {
-          verifyTeam(agent.subagents, specialistIds);
+          classifyRepairTeam(agent.subagents, specialistIds, teamState);
         }
         const allowed = await checkPermission({
           requiredPermission: context.ownerRoles[0].permBits,
@@ -299,7 +311,11 @@ function repairStoredPrivateRoster(owner) {
         ) {
           throw new Error("AGENT_ROSTER_INVALID");
         }
-        verifyTeam(foreman.agent.subagents, specialistIds);
+        teamState = classifyRepairTeam(
+          foreman.agent.subagents,
+          specialistIds,
+          teamState
+        );
       },
     }
   );
@@ -384,7 +400,9 @@ function repairStoredPrivateRoster(owner) {
   for (const definition of roster) {
     stage = "find_agent";
     // biome-ignore lint/performance/noAwaitInLoops: Each native write and ACL read-back must finish before continuing the fixed roster.
-    const found = await Agent.find({ name: definition.name }).limit(2).lean();
+    const found = await Agent.find({ author: owner._id, name: definition.name })
+      .limit(2)
+      .lean();
     if (found.length > 1) {
       throw new Error("DUPLICATE_AGENT_NAME");
     }
@@ -459,6 +477,7 @@ function repairStoredPrivateRoster(owner) {
   stage = "verify_unique_registry";
   if (
     (await Agent.countDocuments({
+      author: owner._id,
       name: { $in: roster.map((agent) => agent.name) },
     })) !== 9
   ) {
@@ -496,6 +515,7 @@ function repairStoredPrivateRoster(owner) {
   })
   .catch(async (error) => {
     const aclDiagnostic = getPrivateAclDiagnostic(error);
+    const teamDiagnostic = getRepairTeamDiagnostic(error);
     console.error(
       "EVE registry bootstrap failed:",
       SAFE_ERROR.test(error.message) ? error.message : "REGISTRY_ERROR",
@@ -510,6 +530,9 @@ function repairStoredPrivateRoster(owner) {
           ? error.name
           : "Error",
         stage,
+        ...(teamDiagnostic
+          ? { teamDiagnostic: JSON.stringify(teamDiagnostic) }
+          : {}),
         ...(aclDiagnostic
           ? { aclDiagnostic: JSON.stringify(aclDiagnostic) }
           : {}),

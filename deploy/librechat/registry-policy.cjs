@@ -555,9 +555,129 @@ async function repairPrivateRoster(options, deps) {
   }
 }
 
+const repairTeamDiagnostics = new WeakMap();
+const REPAIR_TEAM_KEYS = new Set([
+  "enabled",
+  "allowSelf",
+  "shareFiles",
+  "agent_ids",
+]);
+function getRepairTeamDiagnostic(error) {
+  return repairTeamDiagnostics.get(error);
+}
+function repairTeamShape(subagents, expectedIds) {
+  const object =
+    subagents !== null &&
+    typeof subagents === "object" &&
+    !Array.isArray(subagents);
+  const plainObject =
+    object &&
+    (Object.getPrototypeOf(subagents) === Object.prototype ||
+      Object.getPrototypeOf(subagents) === null);
+  const fieldType = (value) => {
+    if (value === undefined) {
+      return "absent";
+    }
+    if (value === null) {
+      return "null";
+    }
+    return Array.isArray(value) ? "array" : typeof value;
+  };
+  const ids = plainObject ? subagents.agent_ids : undefined;
+  return {
+    agentIdCount: Array.isArray(ids) ? ids.length : null,
+    agentIdsType: fieldType(ids),
+    allowSelf:
+      plainObject && typeof subagents.allowSelf === "boolean"
+        ? subagents.allowSelf
+        : null,
+    allowSelfType: fieldType(plainObject ? subagents.allowSelf : undefined),
+    enabled:
+      plainObject && typeof subagents.enabled === "boolean"
+        ? subagents.enabled
+        : null,
+    enabledType: fieldType(plainObject ? subagents.enabled : undefined),
+    exactExpectedSet:
+      Array.isArray(ids) &&
+      ids.length === expectedIds.length &&
+      exactValues(ids, expectedIds),
+    knownKeysOnly:
+      subagents === undefined ||
+      (plainObject &&
+        Object.keys(subagents).every((key) => REPAIR_TEAM_KEYS.has(key))),
+    plainObject,
+    present: subagents !== undefined,
+    shape: fieldType(subagents),
+    shareFiles:
+      plainObject && typeof subagents.shareFiles === "boolean"
+        ? subagents.shareFiles
+        : null,
+    shareFilesType: fieldType(plainObject ? subagents.shareFiles : undefined),
+  };
+}
+function repairTeamMode(subagents, expectedIds, diagnostic) {
+  if (subagents === undefined) {
+    return "initialization_pending";
+  }
+  if (!(diagnostic.plainObject && diagnostic.knownKeysOnly)) {
+    repairFail("FOREMAN_TEAM_REGISTRATION_FAILED");
+  }
+  for (const flag of ["enabled", "allowSelf", "shareFiles"]) {
+    if (subagents[flag] !== undefined && typeof subagents[flag] !== "boolean") {
+      repairFail("FOREMAN_TEAM_REGISTRATION_FAILED");
+    }
+  }
+  const ids = subagents.agent_ids;
+  if (
+    ids !== undefined &&
+    (!(Array.isArray(ids) && [0, expectedIds.length].includes(ids.length)) ||
+      ids.some((id) => typeof id !== "string"))
+  ) {
+    repairFail("FOREMAN_TEAM_REGISTRATION_FAILED");
+  }
+  const empty =
+    subagents.enabled !== true &&
+    subagents.allowSelf !== true &&
+    subagents.shareFiles !== true &&
+    (ids === undefined || ids.length === 0);
+  if (empty) {
+    return "initialization_pending";
+  }
+  verifyTeam(subagents, expectedIds);
+  return "configured";
+}
+function classifyRepairTeam(subagents, expectedIds, previousState) {
+  const diagnostic = repairTeamShape(subagents, expectedIds);
+  try {
+    const mode = repairTeamMode(subagents, expectedIds, diagnostic);
+    const snapshot = repairFingerprint({
+      agent_ids:
+        subagents?.agent_ids === undefined
+          ? undefined
+          : [...subagents.agent_ids].sort(),
+      allowSelf: subagents?.allowSelf,
+      enabled: subagents?.enabled,
+      present: subagents !== undefined,
+      shareFiles: subagents?.shareFiles,
+    });
+    if (previousState && snapshot !== previousState.snapshot) {
+      repairFail("FOREMAN_TEAM_STATE_CHANGED");
+    }
+    return { diagnostic, mode, snapshot };
+  } catch (error) {
+    repairTeamDiagnostics.set(error, {
+      ...diagnostic,
+      snapshotMatches: previousState ? false : null,
+    });
+    throw error;
+  }
+}
+
 module.exports = {
   classifyPrivateAclRepair,
+  classifyRepairTeam,
   getPrivateAclDiagnostic,
+  getRepairTeamDiagnostic,
   repairPrivateRoster,
   revokePrivateAclPublicViewer,
   verifyAgent,
