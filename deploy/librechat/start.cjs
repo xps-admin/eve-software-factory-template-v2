@@ -1,6 +1,7 @@
 "use strict";
 const { spawn } = require("node:child_process");
 const { createServer } = require("./gateway-guard.cjs");
+const { installMobileCompatibility } = require("./mobile-compat.cjs");
 const {
   installBeamReasoningCompatibility,
 } = require("./beam-reasoning-compat.cjs");
@@ -48,6 +49,18 @@ function start() {
   } catch {
     console.error(
       "EVE native reasoning compatibility failed. Application remains stopped."
+    );
+    process.exitCode = 1;
+    return;
+  }
+  try {
+    const mobile = installMobileCompatibility();
+    console.log(
+      `EVE mobile compatibility verified: ${mobile.version} ${mobile.sha256["index.html"]}`
+    );
+  } catch {
+    console.error(
+      "EVE mobile compatibility failed. Application remains stopped."
     );
     process.exitCode = 1;
     return;

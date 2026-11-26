@@ -462,7 +462,10 @@ test("native registry requires exactly two private owner grants and rejects broa
   }
 });
 
-function simulateStartup({ compatibilityFailure = false } = {}) {
+function simulateStartup({
+  compatibilityFailure = false,
+  mobileFailure = false,
+} = {}) {
   const { EventEmitter } = require("node:events");
   const processes = [];
   const calls = [];
@@ -490,6 +493,20 @@ function simulateStartup({ compatibilityFailure = false } = {}) {
                 throw new Error("NATIVE_REASONING_SOURCE_MISMATCH");
               }
               return { sha256: "synthetic", version: "4.2.7" };
+            },
+          };
+        }
+        if (name === "./mobile-compat.cjs") {
+          return {
+            installMobileCompatibility: () => {
+              calls.push("mobile");
+              if (mobileFailure) {
+                throw new Error("MOBILE_INDEX_SOURCE_MISMATCH");
+              }
+              return {
+                sha256: { "index.html": "synthetic" },
+                version: "pwa-1",
+              };
             },
           };
         }
@@ -521,9 +538,13 @@ test("web and model listeners wait for verified native registration", () => {
   );
   simulation.processes[0].child.emit("exit", 0);
   assert.equal(simulation.processes[1].file, "/app/eve/register-agents.cjs");
-  assert.deepEqual(simulation.calls, ["compatibility"]);
+  assert.deepEqual(simulation.calls, ["compatibility", "mobile"]);
   simulation.processes[1].child.emit("exit", 0);
-  assert.deepEqual(simulation.calls, ["compatibility", "guard-listen"]);
+  assert.deepEqual(simulation.calls, [
+    "compatibility",
+    "mobile",
+    "guard-listen",
+  ]);
   assert.equal(simulation.processes[2].file, "/app/api/server/index.js");
 });
 test("failed native registration retains a failure exit and never opens the backend", () => {
@@ -532,13 +553,20 @@ test("failed native registration retains a failure exit and never opens the back
   simulation.processes[1].child.emit("exit", 1);
   assert.equal(simulation.fakeProcess.exitCode, 1);
   assert.equal(simulation.processes.length, 2);
-  assert.deepEqual(simulation.calls, ["compatibility"]);
+  assert.deepEqual(simulation.calls, ["compatibility", "mobile"]);
 });
 test("an incompatible native reasoning converter stops before owner setup or listeners", () => {
   const simulation = simulateStartup({ compatibilityFailure: true });
   assert.equal(simulation.fakeProcess.exitCode, 1);
   assert.equal(simulation.processes.length, 0);
   assert.deepEqual(simulation.calls, ["compatibility"]);
+});
+
+test("incompatible mobile assets stop before owner setup, registration or listeners", () => {
+  const simulation = simulateStartup({ mobileFailure: true });
+  assert.equal(simulation.fakeProcess.exitCode, 1);
+  assert.equal(simulation.processes.length, 0);
+  assert.deepEqual(simulation.calls, ["compatibility", "mobile"]);
 });
 
 test("native reasoning compatibility rejects an unpinned version or source", () => {

@@ -14,6 +14,18 @@ This deploys the real LibreChat application with nine named agents, native subag
 - Runtime theme: https://www.librechat.ai/docs/configuration/librechat_yaml/object_structure/theme
 - MCP configuration: https://www.librechat.ai/docs/configuration/librechat_yaml/object_structure/mcp_servers
 
+## Mobile app and PWA
+
+The existing HTTPS chat app can be installed from the browser as **EVE Factory Chat**, with the short home-screen name **EVE** and a black launch/theme color. In Safari on iPhone, use Share → Add to Home Screen; in Chrome on Android, use the browser's Install app or Add to Home screen action. Installation availability and wording depend on the browser. The installed app uses the same account, conversations and native agents as the website. The nine agent pins are native account favorites, so they follow the owner across signed-in devices.
+
+The pinned LibreChat image already supplies standalone display, a manifest, a 192px PNG icon and a 512px maskable PNG icon, a 180px Apple touch icon, service-worker registration and update recovery. Those native icons, start URL, scope and registration remain unchanged. The mobile patch adds `viewport-fit=cover` while preserving zoom and `interactive-widget=resizes-content`, adds safe-area spacing to the native phone pane/drawer, and gives pinned agent rows and unpin controls 44px minimum touch targets. The drawer's existing bottom inset remains its only bottom padding. The original page scripts, server-side theme/base/language processing and desktop layout remain intact.
+
+This is an online chat application. LibreChat's existing worker caches public interface assets and locale chunks; it does not provide offline inference, offline ticket submission, background job execution, or an offline copy of private conversations. The HTML shell stays outside the precache, and no API, login or conversation caching route is added. Signing in and sending requests still require the service and network to be available.
+
+`mobile-compat.cjs` runs before owner setup or any listener. It checks the exact native or known-patched HTML, manifest and worker plus the native registration, healer and icons before writing. It also validates all compressed companions; unknown or unrelated content stops startup without touching other files. Replacements are atomic per asset, idempotent and resumable after a known partial startup. Only the manifest's content revision changes in the service worker, so a previous installation can refresh the branding. The two verified stale compressed HTML copies are removed so native response compression serves the updated shell. The existing CSP is unchanged; the native shell policy already permits inline styles and deliberately applies nonces to scripts only.
+
+Official references: [LibreChat configuration](https://www.librechat.ai/docs/configuration/dotenv), [PWA installability](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), and [WebKit safe areas](https://webkit.org/blog/7929/designing-websites-for-iphone-x/).
+
 ## Deployment
 
 Use two services in the dedicated EVE Factory Chat Railway project. MongoDB has a persistent `/data/db` volume and private networking only. The application is built from this Dockerfile with the repository root as its build context, listens on port 3080 and exposes only the authenticated LibreChat application. Set the healthcheck to `/readyz`. Do not mount an empty volume over `/app` or the source directory.
@@ -72,5 +84,13 @@ The native compatibility check uses the exact pinned application's configuration
 ```sh
 docker run --rm --network none --mount "type=bind,source=$PWD/deploy/librechat,target=/app/eve,readonly" --entrypoint node ghcr.io/librechat-ai/librechat@sha256:4a3967a47031c1fdba8302a6a341be7671101e40b617f7934ba25aac69fcea2b /app/eve/native-contract.cjs
 ```
+
+The mobile contract tests use real assets from the same image with networking disabled. They verify branding and install identity, exact script/template preservation, the sole manifest revision change in the worker, unchanged icons/registration/healer, idempotence, drift rejection before writes, unknown/compressed companion rejection and recovery from known mixed asset states:
+
+```sh
+docker run --rm --network none --mount "type=bind,source=$PWD/deploy/librechat,target=/app/eve,readonly" --entrypoint node ghcr.io/librechat-ai/librechat@sha256:4a3967a47031c1fdba8302a6a341be7671101e40b617f7934ba25aac69fcea2b --test /app/eve/mobile-compat.test.cjs
+```
+
+After deployment, verify the live manifest and worker revision, mobile computed styles, nine agent favorites and agent switching at phone widths, and the existing black/white theme. A desktop mobile viewport check does not prove an actual iOS/Android installation or a physical keyboard/notch interaction; record those separately when exercised.
 
 To roll back the app, restore the prior committed deployment bundle and pinned image. Preserve the MongoDB volume and signing secrets. Do not roll back the database by deleting the volume. If bootstrap fails, read sanitized deployment logs and correct only the missing contract. A registry failure is distinct from a successful application healthcheck.
