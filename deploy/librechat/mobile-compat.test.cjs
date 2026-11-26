@@ -136,7 +136,7 @@ test("patched shell preserves every native script, stylesheet URL and template a
     postcss
       .parse(style, { from: "eve-mobile.css" })
       .nodes.filter((node) => node.type === "rule").length,
-    5
+    6
   );
   for (const edge of ["top", "right", "bottom", "left"]) {
     assert.equal(style.includes(`env(safe-area-inset-${edge}, 0px)`), true);
@@ -146,6 +146,60 @@ test("patched shell preserves every native script, stylesheet URL and template a
   assert.match(style, MIN_WIDTH_PATTERN);
   const [, drawerRule] = style.match(DRAWER_PATTERN);
   assert.doesNotMatch(drawerRule, BOTTOM_PATTERN);
+});
+
+test("login foreground fixes the enabled action without changing disabled or unrelated controls", (t) => {
+  const dir = fixture(t);
+  installMobileCompatibility(dir);
+  const [, style] = text(dir, "index.html").match(STYLE_PATTERN);
+  const { JSDOM } = require("/app/node_modules/jsdom");
+  const dom = new JSDOM(`<!doctype html><html><head><style>
+    .text-text-on-status { color: rgb(255, 255, 255); }
+    .bg-surface-submit { background-color: rgb(255, 255, 255); }
+    button:disabled { opacity: 0.4; }
+  </style></head><body><div id="root">
+    <form aria-label="Login form">
+      <button id="enabled" type="submit" data-testid="login-button"
+        class="text-text-on-status bg-surface-submit">Continue</button>
+      <button id="disabled" type="submit" data-testid="login-button" disabled
+        class="text-text-on-status bg-surface-submit">Continue</button>
+      <fieldset disabled><button id="inherited-disabled" type="submit"
+        data-testid="login-button" class="text-text-on-status bg-surface-submit">Continue</button></fieldset>
+      <button id="unrelated" type="submit" data-testid="signup-button"
+        class="text-text-on-status bg-surface-submit">Create account</button>
+      <button id="other-type" type="button" data-testid="login-button"
+        class="text-text-on-status bg-surface-submit">Continue</button>
+    </form>
+  </div><button id="outside" type="submit" data-testid="login-button"
+    class="text-text-on-status bg-surface-submit">Continue</button></body></html>`);
+  t.after(() => dom.window.close());
+  const { document } = dom.window;
+  const controls = [...document.querySelectorAll("button")];
+  const before = controls.map((element) => {
+    const computed = dom.window.getComputedStyle(element);
+    return {
+      backgroundColor: computed.backgroundColor,
+      color: computed.color,
+      opacity: computed.opacity,
+    };
+  });
+  assert.equal(before[0].color, "rgb(255, 255, 255)");
+  const patch = document.createElement("style");
+  patch.textContent = style;
+  document.head.append(patch);
+  for (const mode of ["light", "dark"]) {
+    document.documentElement.className = mode;
+    for (const [index, element] of controls.entries()) {
+      const computed = dom.window.getComputedStyle(element);
+      assert.equal(
+        computed.color,
+        element.id === "enabled" ? "rgb(0, 0, 0)" : before[index].color,
+        element.id
+      );
+      assert.equal(computed.backgroundColor, before[index].backgroundColor);
+      assert.equal(computed.opacity, before[index].opacity);
+    }
+  }
 });
 
 test("native worker differs only by the actual new manifest content revision", (t) => {

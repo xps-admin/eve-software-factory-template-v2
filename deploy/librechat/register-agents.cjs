@@ -38,6 +38,7 @@ const {
 } = require("/app/api/server/services/PermissionService");
 const roster = require("./agents.json");
 const {
+  getPrivateAclDiagnostic,
   verifyAgent,
   verifyTeam,
   verifyPrivateAcl,
@@ -357,6 +358,7 @@ async function readVerified(id, definition, owner, ownerRoles) {
     process.exit(0);
   })
   .catch(async (error) => {
+    const aclDiagnostic = getPrivateAclDiagnostic(error);
     console.error(
       "EVE registry bootstrap failed:",
       SAFE_ERROR.test(error.message) ? error.message : "REGISTRY_ERROR",
@@ -371,6 +373,9 @@ async function readVerified(id, definition, owner, ownerRoles) {
           ? error.name
           : "Error",
         stage,
+        ...(aclDiagnostic
+          ? { aclDiagnostic: JSON.stringify(aclDiagnostic) }
+          : {}),
       }
     );
     try {

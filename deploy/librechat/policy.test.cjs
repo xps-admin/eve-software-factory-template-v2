@@ -9,6 +9,7 @@ const {
 const { callTool } = require("./mcp-bridge.cjs");
 const { prepareNativeSource } = require("./beam-reasoning-compat.cjs");
 const {
+  getPrivateAclDiagnostic,
   verifyAgent,
   verifyTeam,
   verifyPrivateAcl,
@@ -460,6 +461,78 @@ test("native registry requires exactly two private owner grants and rejects broa
       message: "AGENT_PRIVATE_OWNER_ACL_MISMATCH",
     });
   }
+});
+
+test("ACL failure diagnostics expose only bounded counts, types and mismatch booleans", () => {
+  const marker = "PRIVATE_DIAGNOSTIC_MARKER";
+  const roles = [
+    { _id: "agent-role", permBits: 15, resourceType: "agent" },
+    { _id: "remote-role", permBits: 15, resourceType: "remoteAgent" },
+  ];
+  const entries = roles.map((role) => ({
+    grantedBy: "owner",
+    permBits: 15,
+    principalId: "owner",
+    principalType: "user",
+    resourceType: role.resourceType,
+    roleId: role._id,
+  }));
+  const contract = { ownerId: "owner", principalType: "user", roles };
+  const capture = (rows) => {
+    let failure;
+    assert.throws(
+      () => {
+        try {
+          verifyPrivateAcl(rows, contract);
+        } catch (error) {
+          failure = error;
+          throw error;
+        }
+      },
+      { message: "AGENT_PRIVATE_OWNER_ACL_MISMATCH" }
+    );
+    return getPrivateAclDiagnostic(failure);
+  };
+  const altered = {
+    expiredAt: marker,
+    grantedBy: marker,
+    inheritedFrom: marker,
+    permBits: Number.POSITIVE_INFINITY,
+    principalId: marker,
+    principalType: marker,
+    resourceType: marker,
+    roleId: marker,
+  };
+  const diagnostic = capture([altered, entries[1]]);
+  assert.equal(diagnostic.entryCount, 2);
+  assert.equal(diagnostic.roleCount, 2);
+  assert.deepEqual(diagnostic.inspectedExactMatchCounts, [0, 1]);
+  assert.equal(diagnostic.inspectedUnexpectedRoleCount, 1);
+  assert.equal(diagnostic.rows[0].principalMatchesOwner, false);
+  assert.equal(diagnostic.rows[0].grantorMatchesOwner, false);
+  assert.equal(diagnostic.rows[0].permissionsMatch, false);
+  assert.equal(diagnostic.rows[0].hasExpiration, true);
+  assert.equal(diagnostic.rows[0].hasInheritance, true);
+  assert.equal(diagnostic.rows[0].fieldTypes.permBits, "number");
+  assert.equal(JSON.stringify(diagnostic).includes(marker), false);
+  const oversized = capture(Array.from({ length: 10_000 }, () => altered));
+  assert.equal(oversized.entryCount, 10_000);
+  assert.equal(oversized.inspectedEntryCount, 32);
+  assert.equal(oversized.inspectionTruncated, true);
+  assert.equal(oversized.rows.length, 4);
+  assert.equal(JSON.stringify(oversized).includes(marker), false);
+  const getter = {
+    get roleId() {
+      throw new Error(marker);
+    },
+  };
+  assert.deepEqual(capture([getter, ...entries]), {
+    diagnosticUnavailable: true,
+  });
+  const spoofed = new Error("AGENT_PRIVATE_OWNER_ACL_MISMATCH");
+  spoofed.aclDiagnostic = { secret: marker };
+  assert.equal(getPrivateAclDiagnostic(spoofed), undefined);
+  assert.equal(getPrivateAclDiagnostic(marker), undefined);
 });
 
 function simulateStartup({

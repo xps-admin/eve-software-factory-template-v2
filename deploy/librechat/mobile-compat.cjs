@@ -41,6 +41,9 @@ const MANIFEST = `${JSON.stringify({
 })}\n`;
 
 const MOBILE_STYLE = `<style id="eve-mobile-compat">
+#root button[data-testid="login-button"][type="submit"]:not(:disabled) {
+  color: #000;
+}
 /* Native drawer mode follows the user's UI scale, not a second breakpoint.
    The app pane and drawer remain separate; the native drawer footer already
    supplies its bottom inset. Do not double that padding. */
