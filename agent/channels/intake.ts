@@ -37,7 +37,10 @@ import {
   ticketIdFor,
   ticketSchema,
 } from "../lib/intake/ticket.js";
-import { bridgeObservation, type MailObservation } from "../lib/integrations/eden-gmail-bridge.js";
+import {
+  bridgeObservation,
+  type MailObservation,
+} from "../lib/integrations/eden-gmail-bridge.js";
 import { autonomousForTicket } from "../lib/trust.js";
 
 /**
@@ -188,7 +191,13 @@ export default defineChannel<IntakeState, { state: IntakeState }>({
       }
       const obj = input as Record<string, unknown>;
       const keys = Object.keys(obj);
-      const allowed = ["messageId", "sender", "recipients", "subject", "snippet"];
+      const allowed = [
+        "messageId",
+        "sender",
+        "recipients",
+        "subject",
+        "snippet",
+      ];
       if (
         keys.some((key) => !allowed.includes(key)) ||
         typeof obj.messageId !== "string" ||
@@ -207,13 +216,16 @@ export default defineChannel<IntakeState, { state: IntakeState }>({
       }
       // No session, outbox write, Gmail send, approval, or worker dispatch.
       // The externalId remains stable if an authorized service retries.
-      return json({
-        cycle: decision.cycle,
-        externalId: decision.ticket.externalId,
-        ok: true,
-        receiptKey: decision.receiptKey,
-        status: "PREPARED_ONLY",
-      }, 200);
+      return json(
+        {
+          cycle: decision.cycle,
+          externalId: decision.ticket.externalId,
+          ok: true,
+          receiptKey: decision.receiptKey,
+          status: "PREPARED_ONLY",
+        },
+        200
+      );
     }),
     POST("/intake/v1/tickets", async (request, { from, resolveSession }) => {
       const caller = await routeAuth(request, INTAKE_AUTH);
