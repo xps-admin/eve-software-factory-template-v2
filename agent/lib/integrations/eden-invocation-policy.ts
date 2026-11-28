@@ -44,13 +44,26 @@ export interface InvocationRequest {
 
 export type InvocationDecision =
   | { allowed: false; reason: string }
-  | { allowed: true; execution: "PREPARE_ONLY"; workId: string; eventId: string };
+  | {
+      allowed: true;
+      execution: "PREPARE_ONLY";
+      workId: string;
+      eventId: string;
+    };
 
-export function assessInvocation(request: InvocationRequest): InvocationDecision {
+export function assessInvocation(
+  request: InvocationRequest
+): InvocationDecision {
   if (request.workId !== MASTER_WORK_ID) {
     return { allowed: false, reason: "wrong_work_id" };
   }
-  if (!(request.callerIdentityVerified && request.tenantScopeVerified && request.budgetVerified)) {
+  if (
+    !(
+      request.callerIdentityVerified &&
+      request.tenantScopeVerified &&
+      request.budgetVerified
+    )
+  ) {
     return { allowed: false, reason: "unverified_identity_scope_or_budget" };
   }
   if (!PROJECTS.some((project) => project === request.project)) {
