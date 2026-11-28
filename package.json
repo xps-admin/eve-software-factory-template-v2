@@ -20,7 +20,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc",
-    "validate": "pnpm run check && pnpm run typecheck && pnpm run test && pnpm run discovery"
+    "validate": "pnpm run check && pnpm run typecheck && pnpm run test && node --test scripts/gemini-decision-preview.test.mjs && pnpm run discovery"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
