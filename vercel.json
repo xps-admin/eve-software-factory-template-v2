@@ -2,8 +2,9 @@
   "git": {
     "deploymentEnabled": {
       "fix/foreman-preflight-ci-no-preview": false,
-      "eden/foreman-gemini-decision-preview": false
-      "eden/foreman-copilot-onboarding": false
+      "eden/foreman-gemini-decision-preview": false,
+      "eden/foreman-copilot-onboarding": false,
+      "fix/foreman-vercel-json-4a66d72": false
     }
   }
 }
