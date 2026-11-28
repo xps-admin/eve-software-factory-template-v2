@@ -11,13 +11,15 @@ import { createHash } from "node:crypto";
 export const WORK_ID = "SM-AUTOPILOT-20261127";
 const SUBJECT = /^\[SM-AUTOPILOT-20261127\]\[CYCLE ([1-4])\]$/;
 const EDEN = new Set(["eden@visualx.dev", "eden@strategicmindsai.com"]);
+const MESSAGE_ID = /^[a-f0-9]{16,32}$/i;
+const TEST_FLAG = /\b(?:MODE\s*=\s*TEST|TEST ONLY)\b/i;
 
 export interface MailObservation {
   messageId: string;
-  sender: string;
   recipients: readonly string[];
-  subject: string;
+  sender: string;
   snippet: string;
+  subject: string;
 }
 
 export type BridgeDecision =
@@ -49,26 +51,25 @@ export const bridgeObservation = (
   ) {
     return { ok: false, reason: "identity" };
   }
-  const match = SUBJECT.exec(mail.subject);
-  if (!match || !/^[a-f0-9]{16,32}$/i.test(mail.messageId)) {
+  if (!(SUBJECT.test(mail.subject) && MESSAGE_ID.test(mail.messageId))) {
     return { ok: false, reason: "shape" };
   }
+  // SUBJECT allows only one-digit cycles 1–4 immediately before the closing bracket.
+  const cycle = Number(mail.subject.slice(-2, -1));
   if (processedIds.has(mail.messageId)) {
     return { ok: false, reason: "duplicate" };
   }
-  if (/\b(?:MODE\s*=\s*TEST|TEST ONLY)\b/i.test(mail.snippet)) {
+  if (TEST_FLAG.test(mail.snippet)) {
     return { ok: false, reason: "test_only" };
   }
-  const cycle = Number(match[1]);
   const receiptKey = createHash("sha256")
     .update(JSON.stringify([WORK_ID, sender, recipients[0], mail.messageId]))
     .digest("hex");
   return {
-    ok: true,
     cycle,
+    ok: true,
     receiptKey,
     ticket: {
-      title: `Eden handoff observation: ${WORK_ID}, cycle ${cycle}`,
       body: [
         "Read-only continuity review. No approval or execution authority conveyed.",
         `Work ID: ${WORK_ID}`,
@@ -79,8 +80,9 @@ export const bridgeObservation = (
         "Do not read private Eden memory, dispatch factory work, send another cycle, or change access on this ticket.",
       ].join("\n"),
       externalId: `eden-observe-${receiptKey.slice(0, 32)}`,
-      source: "eden-gmail-bridge",
       priority: "low",
+      source: "eden-gmail-bridge",
+      title: `Eden handoff observation: ${WORK_ID}, cycle ${cycle}`,
     },
   };
 };
