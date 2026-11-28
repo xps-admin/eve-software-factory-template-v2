@@ -27,10 +27,12 @@ import {
   bashTool,
   isApprovedCommand,
   leaseExports,
+  pushBranchTool,
   WHOLE_COMMANDS_ONLY,
 } from "#lib/github/tools.js";
 import analystBash from "#subagents/analyst/tools/bash.js";
 import implementerBash from "#subagents/implementer/tools/bash.js";
+import implementerPush from "#subagents/implementer/tools/push_branch.js";
 import reviewerBash from "#subagents/reviewer/tools/bash.js";
 import orchestratorBash from "#tools/bash.js";
 import {
@@ -98,6 +100,14 @@ interface Tool {
   execute: (input: BashToolInput, ctx: never) => Promise<BashToolOutput>;
   inputSchema: unknown;
   toModelOutput: (output: never) => unknown;
+}
+
+interface PushTool {
+  approval: (ctx: never) => unknown;
+  execute: (
+    input: { branch: string },
+    ctx: never
+  ) => Promise<BashToolOutput & { branch: string; pushed: boolean }>;
 }
 
 const completed = (
@@ -231,6 +241,11 @@ const harness = (
     /** The permissions each mint was asked for, in order, granted or not. */
     minted: () => of("mint").map((event) => event.permissions),
     of,
+    push: () =>
+      pushBranchTool({
+        environment: ENVIRONMENT as never,
+        lease,
+      }) as unknown as PushTool,
     /** The contexts the shell was handed. */
     seen,
     /** The command strings the shell was handed, in order. */
@@ -745,8 +760,39 @@ describe("without the seam, the shell is eve's own bash", () => {
       const h = harness();
       const input = { command: "ls -la", timeout: 30 };
       expect(await h.unseamed(role).execute(input, h.ctx)).toBe(answer);
-      expect(execute.mock.calls).toEqual([[input, h.ctx]]);
+      expect(execute.mock.calls).toEqual([
+        [{ ...input, command: `set -o pipefail\n${input.command}` }, h.ctx],
+      ]);
       expect(h.events).toEqual([]);
+    });
+
+    test.each([
+      ["printf 'validation failed\\n'; (exit 17) | tail -n 1", 17],
+      ["printf 'validation passed\\n' | tail -n 1", 0],
+    ])("preserves the real pipeline result: %s", async (command, exitCode) => {
+      vi.spyOn(bash, "execute").mockImplementation((async (
+        input: BashToolInput
+      ) => {
+        const result = spawnSync(
+          "bash",
+          ["--noprofile", "--norc", "-c", input.command],
+          {
+            encoding: "utf8",
+          }
+        );
+        expect(result.error).toBeUndefined();
+        expect(result.status).not.toBeNull();
+        return completed({
+          exitCode: result.status ?? -1,
+          stderr: result.stderr,
+          stdout: result.stdout,
+        });
+      }) as never);
+      const h = harness();
+      expect(await h.unseamed(role).execute({ command }, h.ctx)).toMatchObject({
+        exitCode,
+        status: "completed",
+      });
     });
 
     test("progress updates are reduced to the last one, which is the result", async () => {
@@ -782,7 +828,12 @@ describe("without the seam, the shell is eve's own bash", () => {
         completed({ stderr: "[redacted]", stdout: "fetched with [redacted]" })
       );
       expect(execute.mock.calls).toEqual([
-        [{ command: `${leaseExports(PLACEHOLDER, role)}\n${command}` }, h.ctx],
+        [
+          {
+            command: `set -o pipefail\n${leaseExports(PLACEHOLDER, role)}\n${command}`,
+          },
+          h.ctx,
+        ],
       ]);
       // The lease was open for exactly as long as eve's bash took to finish.
       expect(h.events).toEqual([
@@ -3136,7 +3187,7 @@ describe("what the model is told", () => {
     ["reader", `${READS} gh is read-only here and this agent never pushes.`],
     [
       "implementer",
-      `${READS} gh is read-only here. To deliver your committed branch, make git push the whole command: git push origin <branch>. Only branches that start with factory/ can be pushed; force pushes and deleting branches are refused.`,
+      `${READS} gh is read-only here. To deliver your committed branch, call push_branch with its exact branch name. Only branches that start with factory/ can be pushed; force pushes and deleting branches are refused.`,
     ],
   ])(
     "%s: a station is told git and gh work as usual, and that reading works anywhere in a command",
@@ -3146,7 +3197,7 @@ describe("what the model is told", () => {
   );
 
   test("only the implementer is told how to push", () => {
-    expect(description("implementer")).toContain("git push origin <branch>");
+    expect(description("implementer")).toContain("push_branch");
     expect(description("implementer")).toContain("factory/");
     expect(description("implementer")).toMatch(
       /force pushes and deleting branches are refused\.$/
@@ -3386,5 +3437,119 @@ describe("the orchestrator: a body file's text cannot change what the command do
   test("the refusal says what to do instead", () => {
     expect(BODY_FILE_CHANGED_COMMAND).toContain("--body instead");
     expect(BODY_FILE_CHANGED_COMMAND).not.toMatch(/[\u2014\u2013]/);
+  });
+});
+
+describe("the implementer's structured push delivery", () => {
+  beforeEach(() => {
+    vi.stubEnv("FACTORY_SIGNED_COMMITS", "");
+  });
+
+  test("delivers the exact feature branch through the existing scoped lease", async () => {
+    const h = harness({
+      respond: () => ({ stderr: "created branch factory/delivery" }),
+    });
+    const input = { branch: "factory/delivery" };
+    const result = await h.push().execute(input, h.as("ticket"));
+    expect(result).toEqual({
+      ...completed({ stderr: "created branch factory/delivery" }),
+      branch: input.branch,
+      pushed: true,
+    });
+    expect(h.minted()).toEqual([PUSH]);
+    expect(h.commands()).toEqual([pushCommandLine(input.branch)]);
+    expect(h.shellCommands()).toEqual([]);
+    expect(h.environments).toEqual([ENVIRONMENT]);
+    expect(h.of("policy").map((event) => event.policy)).toEqual([
+      leasePolicy("git", TOKEN, PLACEHOLDER),
+      "allow-all",
+    ]);
+    expect(JSON.stringify(h.of("run"))).not.toContain(TOKEN);
+  });
+
+  test.each([
+    null,
+    {},
+    { branch: "" },
+    { branch: "HEAD" },
+    { branch: "main" },
+    { branch: "master" },
+    { branch: "feature/x" },
+    { branch: "refs/heads/factory/x" },
+    { branch: "factory/x:main" },
+    { branch: "+factory/x" },
+    { branch: "factory/x; echo unsafe" },
+    { branch: "factory/x 2>&1 | tail" },
+    { branch: "factory/x\nfactory/y" },
+    { branch: "factory/../x" },
+    { branch: `factory/${"a".repeat(257)}` },
+    { branch: "factory/x", command: "git push --force origin main" },
+    { branch: "factory/x", remote: "elsewhere" },
+    { branch: "factory/x", directory: "/tmp" },
+    { branch: "factory/x", force: true },
+  ])(
+    "rejects malformed or broadened input %j before sandbox access",
+    async (input) => {
+      const h = harness();
+      expect(
+        outcome(h.push().approval(approvalContext(CALLERS.ticket, input)))
+      ).toBe("denied");
+      await expect(h.push().execute(input as never, h.ctx)).rejects.toThrow();
+      expect(h.events).toEqual([]);
+      expect(h.environments).toEqual([]);
+    }
+  );
+
+  test("the mounted implementer tool applies the same branch restrictions", () => {
+    const tool = implementerPush as unknown as PushTool;
+    expect(
+      outcome(
+        tool.approval(approvalContext(CALLERS.ticket, { branch: "factory/x" }))
+      )
+    ).toBe("not-applicable");
+    expect(
+      outcome(
+        tool.approval(approvalContext(CALLERS.ticket, { branch: "main" }))
+      )
+    ).toBe("denied");
+  });
+
+  test("a rejected push is evidence of failure and closes the lease without retry", async () => {
+    const h = harness({
+      respond: () => ({
+        exitCode: 1,
+        stderr: "remote: branch rejected",
+        stdout: "no ref changed",
+      }),
+    });
+    const result = await h
+      .push()
+      .execute({ branch: "factory/delivery" }, h.ctx);
+    expect(result).toEqual({
+      ...completed({
+        exitCode: 1,
+        stderr: "remote: branch rejected",
+        stdout: "no ref changed",
+      }),
+      branch: "factory/delivery",
+      pushed: false,
+    });
+    expect(h.commands()).toHaveLength(1);
+    expect(h.shellCommands()).toEqual([]);
+    expect(h.events.at(-1)).toEqual({ kind: "policy", policy: "allow-all" });
+  });
+
+  test("the existing signed-commit delivery option still controls the same push", async () => {
+    vi.stubEnv("FACTORY_SIGNED_COMMITS", "1");
+    const h = harness();
+    const result = await h.push().execute({ branch: "factory/signed" }, h.ctx);
+    expect(result.pushed).toBe(true);
+    expect(h.minted()).toEqual([PUSH]);
+    expect(h.shellCommands()).toEqual([]);
+    expect(h.of("write")).toHaveLength(1);
+    expect(h.of("run")).toHaveLength(1);
+    expect(h.of("run")[0]?.env?.FACTORY_PUSH_BRANCH).toBe("factory/signed");
+    expect(h.of("run")[0]?.command).toContain("factory-t-push-signed.cjs");
+    expect(h.events.at(-1)).toEqual({ kind: "policy", policy: "allow-all" });
   });
 });

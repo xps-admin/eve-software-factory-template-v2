@@ -1,4 +1,5 @@
 import { connectGitHubCredentials } from "@vercel/connect/eve";
+import { GITHUB_INSTALLATION } from "./installation.js";
 
 /**
  * Vercel Connect connector UID for the factory's GitHub App installation.
@@ -23,4 +24,7 @@ export const GITHUB_CONNECTOR =
  * (`agent/lib/github/lease.ts`) and fall back to this one only when the
  * connector refuses to narrow and the deployer opted into that fallback.
  */
-export const githubCredentials = connectGitHubCredentials(GITHUB_CONNECTOR);
+export const githubCredentials = connectGitHubCredentials(
+  GITHUB_CONNECTOR,
+  GITHUB_INSTALLATION
+);

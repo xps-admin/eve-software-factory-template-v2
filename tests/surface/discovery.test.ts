@@ -28,8 +28,8 @@ describe("discovery", () => {
     expect(isClean(discovery)).toBe(true);
   });
 
-  test("the main agent runs on Fable 5.2", () => {
-    expect(discovery.model).toBe("anthropic/claude-opus-5.5-fast");
+  test("the main agent exposes the guarded Beam model", () => {
+    expect(discovery.model).toBe("gateway/reflection/beam-free");
   });
 });
 
@@ -92,13 +92,13 @@ describe("the stations", () => {
   });
 
   test.each(["analyst", "implementer", "reviewer"])(
-    "%s uses git and gh in its shell: no gh or git tool, and none of the old branch tools",
+    "%s uses git and gh in its shell, with structured push only for the implementer",
     (station) => {
       const tools = discovery.stationTools[station] ?? [];
       expect(tools).toContain("bash");
       expect(tools).not.toContain("gh");
       expect(tools).not.toContain("git");
-      expect(tools).not.toContain("push_branch");
+      expect(tools.includes("push_branch")).toBe(station === "implementer");
       expect(tools).not.toContain("checkout_branch");
     }
   );
@@ -114,7 +114,9 @@ describe("the stations", () => {
       "web_fetch",
       "write_file",
     ];
-    expect(discovery.stationTools.implementer).toEqual(workbench);
+    expect(discovery.stationTools.implementer).toEqual(
+      [...workbench, "push_branch"].sort()
+    );
     expect(discovery.stationTools.reviewer).toEqual(workbench);
     expect(discovery.stationTools.analyst).toEqual(
       [...workbench, "save_artifact"].sort()
@@ -182,6 +184,10 @@ describe("routes", () => {
     ]);
   });
 
+  test("the private chat relay has only its fixed completion route", () => {
+    expect(routesOf("chat")).toEqual(["POST /chat/v1/chat/completions"]);
+  });
+
   test("the GitHub and Linear webhooks are still served", () => {
     expect(routesOf("github")).toEqual(["POST /eve/v1/github"]);
     expect(routesOf("linear")).toEqual(["POST /eve/v1/linear"]);
@@ -189,9 +195,9 @@ describe("routes", () => {
 
   test("no custom route sits under eve's own prefix", () => {
     const custom = discovery.channels.filter(
-      (entry) => entry.name === "intake"
+      (entry) => entry.name === "intake" || entry.name === "chat"
     );
-    expect(custom).toHaveLength(2);
+    expect(custom).toHaveLength(3);
     for (const route of custom) {
       expect(route.urlPath.startsWith("/eve/")).toBe(false);
     }

@@ -1,0 +1,46 @@
+name: EVE work package
+description: Bound an EVE objective with acceptance evidence and explicit ownership.
+title: "[EVE] "
+labels: ["eve:autopilot"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Keep private account details in this private ledger. Creating this issue does not dispatch work. The controller moves an approved, bounded package to Ready only after access, cost and Guardian gates are verified.
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+      description: One concrete outcome, including the target repository and starting revision.
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Boundaries and dependencies
+      description: Allowed files, prohibited actions, dependencies, owner and deadline.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance evidence
+      description: Observable checks, independent reviewer, rollback and expected proof links.
+    validations:
+      required: true
+  - type: textarea
+    id: execution
+    attributes:
+      label: Execution contract
+      description: Mission ID, worker lane, maximum one attempt, cost authorization and retry policy. Unknown enrollment or permissions must block execution.
+    validations:
+      required: true
+  - type: checkboxes
+    id: publication
+    attributes:
+      label: Publication boundary
+      options:
+        - label: I have checked what may be disclosed to the target repository and model environment.
+          required: true
+        - label: Merge and release require the protected checks and independent Guardian review.
+          required: true

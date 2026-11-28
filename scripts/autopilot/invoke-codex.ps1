@@ -1,0 +1,2 @@
+$ErrorActionPreference = 'Stop'
+throw 'LEGACY_CODEX_BRIDGE_DISABLED_USE_PINNED_NODE_ENTRY'

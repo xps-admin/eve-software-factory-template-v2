@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "status": "blocked",
+  "dispatchEnabled": false,
+  "runtime": "Default EVE guarded Beam implementer; explicitly selected owner Codex never falls back",
+  "codex": {
+    "version": "0.167.0",
+    "authentication": "ChatGPT",
+    "visibleTasks": 0,
+    "environmentId": null,
+    "localExecutionPolicy": "unchanged; local Codex shell refusal remains",
+    "cloudExecutionVerified": false,
+    "environmentDiscovery": "Unverified. Doctor returned zero tasks; official cloud picker PID35380 rendered o: Set Env, but remote console input could not open the selector. Existing winpty alternative PID34684 failed immediately. No task or environment was created."
+  },
+  "adapter": {
+    "codeImplemented": true,
+    "enabled": false,
+    "independentReview": "Core, integration and step-boundary source independently reviewed; exact build/release evidence and pinned revision remain required before activation",
+    "doctorCanary": {
+      "sourceRevision": "56e7cc391f5148061c4bc8895105db074b2f96aa",
+      "processId": 5300,
+      "exitCode": 0,
+      "status": "observed",
+      "code": "CODEX_ENVIRONMENT_UNVERIFIED",
+      "chatgptAuthenticated": true,
+      "versionMatches": true,
+      "environmentVerified": false,
+      "dispatchReady": false,
+      "visibleTaskCount": 0
+    },
+    "automaticMissionEnrollment": true,
+    "automaticPrPublication": true,
+    "connector": "scl_wC6nWjuHoiEoEqVPgwJA",
+    "environments": ["development"],
+    "triggersEnabled": false,
+    "ownerConsent": "completed",
+    "catalogVerified": true,
+    "deviceId": "68702b78-725a-4b76-878f-f1693f485414",
+    "deviceStatus": "Online",
+    "completionRuntimeVerified": false,
+    "windowsLauncher": "Fixed verified official codex.js via Node spawnSync shell:false; legacy PowerShell forwarding disabled",
+    "availability": "JARVIS and Desktop Commander must be online; offline transport does not establish Cloud task state"
+  },
+  "blockers": [
+    "CODEX_ENVIRONMENT_UNVERIFIED",
+    "EXACT_REVIEWED_RELEASE_PIN_REQUIRED",
+    "LIVE_CLOUD_RESULT_PUBLICATION_UNVERIFIED"
+  ],
+  "board": {
+    "url": "https://github.com/users/xps-admin/projects/4",
+    "projectId": "PVT_kwHOEDwFpM4BtMwC",
+    "statusField": "PVTSSF_lAHOEDwFpM4BtMwCzhrXWRA",
+    "evidenceField": "PVTF_lAHOEDwFpM4BtMwCzhrXXX0",
+    "agentField": "PVTF_lAHOEDwFpM4BtMwCzhrXnzc",
+    "workerIssue": 4,
+    "workerItem": "PVTI_lAHOEDwFpM4BtMwCzhL1oI4",
+    "autoAddRepository": "xps-admin/eve-software-factory-template",
+    "autoAddFilter": "is:issue,pr is:open",
+    "nativeIssueStatusSync": false,
+    "canaryIssue": 3,
+    "canaryUrl": "https://github.com/xps-admin/eve-software-factory-template/issues/3",
+    "canaryItem": "PVTI_lAHOEDwFpM4BtMwCzhL4_Ks",
+    "canaryStatus": "Blocked",
+    "canaryPriority": "P1",
+    "canaryAgent": "Codex Implementer; Guardian",
+    "canaryLabels": []
+  },
+  "target": {
+    "bootstrapPr": "https://github.com/xps-admin/eve-software-factory-template/pull/1",
+    "mergeCommit": "bbec11c56187a36d858ec04ccb16bba30f57fd63",
+    "requiredCheck": "Factory validation",
+    "checkAppId": 15368,
+    "protectionVerified": true,
+    "pushValidationPr": "https://github.com/xps-admin/eve-software-factory-template/pull/2",
+    "observedMain": "7cf63c08d212d3e78a1beba42a24a50a53fbc3bf",
+    "factoryBranchPushValidation": true
+  },
+  "resume": "Verify the real target Codex environment through a permitted official surface; complete exact-source full gates and independent review; pin the same clean source/deployment/binding revision. For the prepared issue3, confirm its body, set Ready and apply factory last only after the selected owner route is ready. Use eve_submit_ticket with execution {backend:owner-codex,issueNumber:3}; require actual task, CI, reviewer, draft and settlement receipts. Preserve unknown intents and reconcile; never resubmit after a transport timeout.",
+  "historicalProviderIncident": {
+    "observedAt": "2026-11-25T16:08:45Z",
+    "source": "https://www.githubstatus.com/api/v2/status.json",
+    "note": "Major partial outage observed then; later target writes and merge succeeded."
+  },
+  "updatedAt": "2026-11-25T19:40:25Z",
+  "source": {
+    "baseRevision": "ee3794e4c296072e52e88879ca5a1e82b1a7c6c3",
+    "environmentRepairRevision": "66339ced5a0dc2dccf0f24b8f41f223670c154de",
+    "candidate": "Prepared completion candidate; activation requires exact reviewed release evidence and matching clean source/deployment/binding revisions"
+  },
+  "nativeRuntime": {
+    "sourceRevision": "ee3794e4c296072e52e88879ca5a1e82b1a7c6c3",
+    "vercelDeployment": "dpl_Ej6mj56za2X37h1D1dY5zCg3SCmP",
+    "productionHealth": {
+      "status": 200,
+      "observedAt": "2026-11-25T19:28:31.785Z"
+    },
+    "railwayDeployment": "8b228aa0-7eaa-4fb1-b1d0-c5622bd3d21e",
+    "railwayState": "SUCCESS",
+    "runtimeBundleFiles": 9,
+    "nativeAgentCount": 9,
+    "liveChatProof": {
+      "conversationId": "75432d02-4e2e-55a6-b80e-50021882a487",
+      "window": "2026-11-25T19:38:00Z/2026-11-25T19:40:25Z",
+      "verified": [
+        "registry",
+        "Classifier response",
+        "Analyst response",
+        "Foreman synthesis",
+        "ordinary history follow-up"
+      ],
+      "engineeringTicketCreated": false
+    },
+    "modelUsage": {
+      "requestRoute": "reflection/beam-free",
+      "analyticsModel": "reflection/beam",
+      "requestCount": 5,
+      "http200Count": 5,
+      "costUsd": 0
+    },
+    "appearance": {
+      "bodyRgb": [0, 0, 0],
+      "replyRgb": [255, 255, 255],
+      "inputRgb": [255, 255, 255]
+    },
+    "note": "This native Beam chat proof does not establish owner Codex Cloud execution."
+  }
+}

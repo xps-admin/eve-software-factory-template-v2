@@ -7,7 +7,11 @@ import {
   type GitHubIssueEvent,
   type GitHubPullRequestEvent,
 } from "eve/channels/github";
-import { FACTORY_BRANCH_PREFIX, FACTORY_LABEL } from "../constants.js";
+import {
+  FACTORY_BRANCH_PREFIX,
+  FACTORY_LABEL,
+  factoryRepo,
+} from "../constants.js";
 import {
   stampAutonomous,
   stampIssueIntake,
@@ -36,6 +40,24 @@ import { mentionPattern, resolveBotName } from "./bot-name.js";
  * repo hasn't trusted with write access, so their mentions are acknowledged
  * without dispatching.
  */
+/** Every inbound event is scoped to the configured work repository before trust or I/O. */
+const isFactoryRepository = (repository: unknown): boolean => {
+  if (
+    repository === null ||
+    typeof repository !== "object" ||
+    Array.isArray(repository)
+  ) {
+    return false;
+  }
+  const candidate = repository as { owner?: unknown; name?: unknown };
+  return (
+    typeof candidate.owner === "string" &&
+    typeof candidate.name === "string" &&
+    candidate.owner.toLowerCase() === factoryRepo.owner.toLowerCase() &&
+    candidate.name.toLowerCase() === factoryRepo.repo.toLowerCase()
+  );
+};
+
 const TRUSTED_ASSOCIATIONS = new Set(["COLLABORATOR", "MEMBER", "OWNER"]);
 
 /**
@@ -169,6 +191,9 @@ export const onCheckSuite = (
   ctx: GitHubInboundContext,
   suite: GitHubCheckSuiteEvent
 ): GitHubInboundResult => {
+  if (!isFactoryRepository(ctx.repository)) {
+    return null;
+  }
   const raw = suite.raw as {
     head_branch?: unknown;
     check_suite?: { head_branch?: unknown };
@@ -200,6 +225,9 @@ export const onComment = async (
   ctx: GitHubInboundContext,
   comment: GitHubComment
 ): Promise<GitHubInboundResult> => {
+  if (!isFactoryRepository(ctx.repository)) {
+    return null;
+  }
   // A resolution failure means the mention can't be matched; acknowledge
   // without dispatching and let the next event retry.
   const botName = await resolveBotName().catch(() => null);
@@ -223,6 +251,9 @@ export const onIssue = async (
   ctx: GitHubInboundContext,
   issue: GitHubIssueEvent
 ): Promise<GitHubInboundResult> => {
+  if (!isFactoryRepository(ctx.repository)) {
+    return null;
+  }
   const { labels } = issue.raw as {
     labels?: ReadonlyArray<{ name?: unknown }>;
   };
@@ -260,7 +291,9 @@ export const onPullRequest = (
   ctx: GitHubInboundContext,
   pullRequest: GitHubPullRequestEvent
 ): GitHubInboundResult =>
-  pullRequest.action === "opened" && ctx.sender.type !== "Bot"
+  isFactoryRepository(ctx.repository) &&
+  pullRequest.action === "opened" &&
+  ctx.sender.type !== "Bot"
     ? {
         auth: stampSummary(
           defaultGitHubAuth(ctx),

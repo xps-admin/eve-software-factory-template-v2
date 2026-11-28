@@ -1354,3 +1354,87 @@ describe("GET /intake/v1/tickets/:ticketId", () => {
     });
   });
 });
+
+describe("POST /intake/v1/tickets: explicit owner Codex route", () => {
+  const execution = { backend: "owner-codex", issueNumber: 21 };
+  const enableOwner = () => {
+    vi.stubEnv("FACTORY_IMPLEMENTER_BACKEND", "owner-codex");
+    vi.stubEnv("FACTORY_OWNER_CODEX_ENABLED", "1");
+    vi.stubEnv("DESKTOP_COMMANDER_CONNECTOR", "scl_wC6nWjuHoiEoEqVPgwJA");
+  };
+  test.each(["wrong-backend", "disabled"])(
+    "rejects %s before session resolution or dispatch",
+    async (mode) => {
+      enableOwner();
+      vi.stubEnv(
+        mode === "disabled"
+          ? "FACTORY_OWNER_CODEX_ENABLED"
+          : "FACTORY_IMPLEMENTER_BACKEND",
+        mode === "disabled" ? "0" : "beam"
+      );
+      const context = harness();
+      const response = await submit.handler(
+        post({ ...TICKET, execution }),
+        context.args
+      );
+      expect(response.status).toBe(503);
+      expect(await jsonOf(response)).toMatchObject({
+        code:
+          mode === "disabled"
+            ? "OWNER_EXECUTOR_DISABLED"
+            : "OWNER_IMPLEMENTER_BACKEND_NOT_SELECTED",
+        ok: false,
+      });
+      expect(context.resolved).toEqual([]);
+      expect(context.dispatches).toEqual([]);
+    }
+  );
+  test("stamps the exact issue without granting identity or comment-thread authority", async () => {
+    enableOwner();
+    const context = harness();
+    const response = await submit.handler(
+      post({ ...TICKET, execution }),
+      context.args
+    );
+    expect(response.status).toBe(202);
+    const { options } = onlyDispatch(context.dispatches);
+    expect(options?.auth).toMatchObject({
+      attributes: { ownerCodexBackend: "owner-codex", ownerCodexIssue: "21" },
+      authenticator: "intake",
+      principalId: AUTONOMOUS_PRINCIPAL,
+    });
+    expect(intakeIssueNumber(options?.auth ?? null)).toBeNull();
+    expect(JSON.stringify(options?.context)).toContain(
+      "canonical public target issue #21"
+    );
+    expect(JSON.stringify(options?.context)).toContain("run_implementer");
+  });
+  test("keeps native and explicit owner tickets distinct while exact owner replay is idempotent", async () => {
+    enableOwner();
+    const context = harness();
+    const native = await submitTicket(TICKET, context);
+    const owner = await submitTicket({ ...TICKET, execution }, context);
+    const replay = await submitTicket({ ...TICKET, execution }, context);
+    expect(native.response.status).toBe(202);
+    expect(owner.response.status).toBe(202);
+    expect(owner.json.ticketId).not.toBe(native.json.ticketId);
+    expect(owner.json.duplicate).toBe(false);
+    expect(replay.response.status).toBe(200);
+    expect(replay.json).toMatchObject({
+      duplicate: true,
+      ticketId: owner.json.ticketId,
+    });
+    expect(context.dispatches).toHaveLength(2);
+  });
+  test("rejects extra execution controls before session I/O", async () => {
+    enableOwner();
+    const context = harness();
+    const response = await submit.handler(
+      post({ ...TICKET, execution: { ...execution, command: "whoami" } }),
+      context.args
+    );
+    expect(response.status).toBe(400);
+    expect(context.resolved).toEqual([]);
+    expect(context.dispatches).toEqual([]);
+  });
+});

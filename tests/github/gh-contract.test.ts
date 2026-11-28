@@ -102,12 +102,14 @@ describe.skipIf(!(hasGh || required))(
       }
     );
 
+    // This aggregate check starts one local CLI process per repository command.
+    // WSL process startup measured 0.7-1.2s each; all assertions remain required.
     test("every command with a repository context accepts the repository override the tool relies on", () => {
       const withoutOverride = GH_COMMANDS.filter(
         (command) => !(command === "api" || command.startsWith("repo "))
       ).filter((command) => !/-R, --repo\b/.test(helpFor(command)));
       expect(withoutOverride).toEqual([]);
-    });
+    }, 30_000);
   }
 );
 
