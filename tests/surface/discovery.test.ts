@@ -175,9 +175,10 @@ describe("routes", () => {
       .map((route) => `${route.method} ${route.urlPath}`)
       .sort();
 
-  test("the intake API serves ticket submission and status", () => {
+  test("the intake API serves guarded mail preparation, ticket submission and status", () => {
     expect(routesOf("intake")).toEqual([
       "GET /intake/v1/tickets/:ticketId",
+      "POST /intake/v1/eden-mail/prepare",
       "POST /intake/v1/tickets",
     ]);
   });
@@ -191,7 +192,7 @@ describe("routes", () => {
     const custom = discovery.channels.filter(
       (entry) => entry.name === "intake"
     );
-    expect(custom).toHaveLength(2);
+    expect(custom).toHaveLength(3);
     for (const route of custom) {
       expect(route.urlPath.startsWith("/eve/")).toBe(false);
     }
