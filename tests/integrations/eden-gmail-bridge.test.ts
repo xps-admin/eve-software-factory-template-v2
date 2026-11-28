@@ -3,10 +3,10 @@ import { bridgeObservation } from "../../agent/lib/integrations/eden-gmail-bridg
 
 const message = {
   messageId: "1a21c957e733dbbe",
-  sender: "eden@strategicmindsai.com",
   recipients: ["eden@visualx.dev"],
-  subject: "[SM-AUTOPILOT-20261127][CYCLE 1]",
+  sender: "eden@strategicmindsai.com",
   snippet: "Continue read-only checkpoint reconciliation.",
+  subject: "[SM-AUTOPILOT-20261127][CYCLE 1]",
 } as const;
 
 describe("Eden Gmail bridge fail-closed admission", () => {
