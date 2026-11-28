@@ -198,7 +198,7 @@ describe("routes", () => {
     const custom = discovery.channels.filter(
       (entry) => entry.name === "intake" || entry.name === "chat"
     );
-    expect(custom).toHaveLength(3);
+    expect(custom).toHaveLength(4);
     for (const route of custom) {
       expect(route.urlPath.startsWith("/eve/")).toBe(false);
     }

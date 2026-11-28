@@ -1,0 +1,7 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "fix/foreman-preflight-ci-no-preview": false
+    }
+  }
+}
