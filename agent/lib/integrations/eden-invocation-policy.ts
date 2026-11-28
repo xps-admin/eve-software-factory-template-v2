@@ -20,6 +20,7 @@ const SAFE_ACTIONS = new Set([
   "prepare.review",
   "record.receipt",
 ]);
+const EVENT_ID = /^[a-zA-Z0-9_.:-]{8,200}$/;
 const TRUSTED_EVENTS = new Set([
   "gmail.message.verified",
   "github.event.verified",
@@ -28,17 +29,17 @@ const TRUSTED_EVENTS = new Set([
 ]);
 
 export interface InvocationRequest {
-  workId: string;
-  project: string;
-  source: string;
-  eventId: string;
   action: string;
-  model: string | null;
-  estimatedIncrementalUsd: number | null;
-  callerIdentityVerified: boolean;
-  tenantScopeVerified: boolean;
   approvalVerified: boolean;
   budgetVerified: boolean;
+  callerIdentityVerified: boolean;
+  estimatedIncrementalUsd: number | null;
+  eventId: string;
+  model: string | null;
+  project: string;
+  source: string;
+  tenantScopeVerified: boolean;
+  workId: string;
 }
 
 export type InvocationDecision =
@@ -49,17 +50,13 @@ export function assessInvocation(request: InvocationRequest): InvocationDecision
   if (request.workId !== MASTER_WORK_ID) {
     return { allowed: false, reason: "wrong_work_id" };
   }
-  if (
-    !request.callerIdentityVerified ||
-    !request.tenantScopeVerified ||
-    !request.budgetVerified
-  ) {
+  if (!(request.callerIdentityVerified && request.tenantScopeVerified && request.budgetVerified)) {
     return { allowed: false, reason: "unverified_identity_scope_or_budget" };
   }
   if (!PROJECTS.some((project) => project === request.project)) {
     return { allowed: false, reason: "unknown_project" };
   }
-  if (!TRUSTED_EVENTS.has(request.source) || !/^[a-zA-Z0-9_.:-]{8,200}$/.test(request.eventId)) {
+  if (!(TRUSTED_EVENTS.has(request.source) && EVENT_ID.test(request.eventId))) {
     return { allowed: false, reason: "unverified_event" };
   }
   if (!SAFE_ACTIONS.has(request.action)) {
@@ -82,8 +79,8 @@ export function assessInvocation(request: InvocationRequest): InvocationDecision
   // this module to run workers, merge PRs, alter IAM, send outside mail or spend.
   return {
     allowed: true,
+    eventId: request.eventId,
     execution: "PREPARE_ONLY",
     workId: request.workId,
-    eventId: request.eventId,
   };
 }
