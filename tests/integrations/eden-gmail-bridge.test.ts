@@ -30,29 +30,51 @@ describe("Eden Gmail bridge fail-closed admission", () => {
   });
 
   it("rejects test-only canaries without creating tickets", () => {
-    expect(bridgeObservation({ ...message, snippet: "MODE=TEST. No action." }, new Set())).toEqual({
+    expect(
+      bridgeObservation(
+        { ...message, snippet: "MODE=TEST. No action." },
+        new Set()
+      )
+    ).toEqual({
       ok: false,
       reason: "test_only",
     });
   });
 
   it("rejects spoofing and third-party recipients", () => {
-    expect(bridgeObservation({ ...message, sender: "attacker@example.org" }, new Set())).toEqual({
+    expect(
+      bridgeObservation(
+        { ...message, sender: "attacker@example.org" },
+        new Set()
+      )
+    ).toEqual({
       ok: false,
       reason: "identity",
     });
-    expect(bridgeObservation({ ...message, recipients: ["outside@example.org"] }, new Set())).toEqual({
+    expect(
+      bridgeObservation(
+        { ...message, recipients: ["outside@example.org"] },
+        new Set()
+      )
+    ).toEqual({
       ok: false,
       reason: "identity",
     });
   });
 
   it("rejects bad subject, unbounded cycles and malformed message IDs", () => {
-    expect(bridgeObservation({ ...message, subject: "[SM-AUTOPILOT-20261127][CYCLE 5]" }, new Set())).toEqual({
+    expect(
+      bridgeObservation(
+        { ...message, subject: "[SM-AUTOPILOT-20261127][CYCLE 5]" },
+        new Set()
+      )
+    ).toEqual({
       ok: false,
       reason: "shape",
     });
-    expect(bridgeObservation({ ...message, messageId: "fake" }, new Set())).toEqual({
+    expect(
+      bridgeObservation({ ...message, messageId: "fake" }, new Set())
+    ).toEqual({
       ok: false,
       reason: "shape",
     });
