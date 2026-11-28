@@ -37,6 +37,7 @@ import {
   ticketIdFor,
   ticketSchema,
 } from "../lib/intake/ticket.js";
+import { bridgeObservation, type MailObservation } from "../lib/integrations/eden-gmail-bridge.js";
 import { autonomousForTicket } from "../lib/trust.js";
 
 /**
@@ -158,6 +159,62 @@ export default defineChannel<IntakeState, { state: IntakeState }>({
     },
   },
   routes: [
+    /**
+     * Prepare a bounded Eden mail observation without starting an Eve session.
+     * Gmail provider verification occurs in the separately authenticated
+     * Eden-side subscriber, not in an arbitrary email body or this endpoint.
+     * The returned ticket is only a proposal, never submitted for execution.
+     */
+    POST("/intake/v1/eden-mail/prepare", async (request) => {
+      const caller = await routeAuth(request, INTAKE_AUTH);
+      if (caller instanceof Response) {
+        return caller;
+      }
+      if (caller.principalType !== "service") {
+        return json({ code: "service_auth_required", ok: false }, 403);
+      }
+      const raw = await readLimitedText(request, 4096);
+      if (raw === null) {
+        return json({ code: "payload_too_large", ok: false }, 413);
+      }
+      let input: unknown;
+      try {
+        input = JSON.parse(raw);
+      } catch {
+        return json({ code: "invalid_json", ok: false }, 400);
+      }
+      if (input === null || typeof input !== "object" || Array.isArray(input)) {
+        return json({ code: "invalid_observation", ok: false }, 400);
+      }
+      const obj = input as Record<string, unknown>;
+      const keys = Object.keys(obj);
+      const allowed = ["messageId", "sender", "recipients", "subject", "snippet"];
+      if (
+        keys.some((key) => !allowed.includes(key)) ||
+        typeof obj.messageId !== "string" ||
+        typeof obj.sender !== "string" ||
+        !Array.isArray(obj.recipients) ||
+        !obj.recipients.every((recipient) => typeof recipient === "string") ||
+        typeof obj.subject !== "string" ||
+        typeof obj.snippet !== "string"
+      ) {
+        return json({ code: "invalid_observation", ok: false }, 400);
+      }
+      const observation = obj as unknown as MailObservation;
+      const decision = bridgeObservation(observation, new Set());
+      if (!decision.ok) {
+        return json({ code: decision.reason, ok: false }, 422);
+      }
+      // No session, outbox write, Gmail send, approval, or worker dispatch.
+      // The externalId remains stable if an authorized service retries.
+      return json({
+        cycle: decision.cycle,
+        externalId: decision.ticket.externalId,
+        ok: true,
+        receiptKey: decision.receiptKey,
+        status: "PREPARED_ONLY",
+      }, 200);
+    }),
     POST("/intake/v1/tickets", async (request, { from, resolveSession }) => {
       const caller = await routeAuth(request, INTAKE_AUTH);
       if (caller instanceof Response) {
