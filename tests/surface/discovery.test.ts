@@ -177,9 +177,10 @@ describe("routes", () => {
       .map((route) => `${route.method} ${route.urlPath}`)
       .sort();
 
-  test("the intake API serves ticket submission and status", () => {
+  test("the intake API serves guarded mail preparation, ticket submission and status", () => {
     expect(routesOf("intake")).toEqual([
       "GET /intake/v1/tickets/:ticketId",
+      "POST /intake/v1/eden-mail/prepare",
       "POST /intake/v1/tickets",
     ]);
   });

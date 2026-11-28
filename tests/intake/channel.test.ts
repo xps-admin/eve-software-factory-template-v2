@@ -240,10 +240,14 @@ describe("intake channel", () => {
     expect(intake.turnPolicy).toBe("queue");
   });
 
-  test("serves exactly the submit and status routes", () => {
+  test("serves exactly the submit, preparation, and status routes", () => {
     expect(
       intake.routes.map((route) => `${route.method} ${route.path}`).sort()
-    ).toEqual([`GET ${TICKET_PATH}`, `POST ${TICKETS_PATH}`]);
+    ).toEqual([
+      `GET ${TICKET_PATH}`,
+      "POST /intake/v1/eden-mail/prepare",
+      `POST ${TICKETS_PATH}`,
+    ]);
   });
 });
 
